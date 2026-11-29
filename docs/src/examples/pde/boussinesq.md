@@ -28,6 +28,7 @@ with $N$ spatial points discretized by a finite difference method, with the time
 
 ```
 using OrdinaryDiffEq, SciMLSensitivity
+using SciMLBase: successful_retcode
 using Lux, Optimization, OptimizationOptimisers, ComponentArrays
 using Random, Statistics, LinearAlgebra, Plots
 
@@ -63,6 +64,7 @@ end
 
 prob_true = ODEProblem(pde_true!, u0, tspan)
 sol_true = solve(prob_true, Tsit5(), saveat=0.1)
+@assert successful_retcode(sol_true)
 training_data = Array(sol_true)
 ```
 
@@ -71,7 +73,7 @@ training_data = Array(sol_true)
 
 We train a neural network with two hidden layers, each of size 16, and with tanh activation functions against time snapshots sampled every 0.1 seconds from the true PDE. 
 ```
-rng = Random.default_rng()
+rng = Random.Xoshiro(42)
 nn = Lux.Chain(
     Lux.Dense(1, 16, tanh),
     Lux.Dense(16, 16, tanh),
@@ -103,7 +105,7 @@ function loss(p)
     sol_pred = solve(prob_ude, Tsit5(), p = p, saveat = 0.1, 
                      sensealg = InterpolatingAdjoint(autojacvec=ReverseDiffVJP(true)))
     
-    if sol_pred.retcode != :Success
+    if !successful_retcode(sol_pred)
         return Inf
     end
     return mean(abs2, Array(sol_pred) .- training_data)
@@ -117,8 +119,10 @@ end
 adtype = Optimization.AutoZygote()
 optf = Optimization.OptimizationFunction((x, p) -> loss(x), adtype)
 optprob = Optimization.OptimizationProblem(optf, ComponentVector(p_nn))
+@assert isfinite(loss(optprob.u0))
 
 res1 = Optimization.solve(optprob, OptimizationOptimisers.Adam(0.01), callback = callback, maxiters = 200)
+@assert isfinite(res1.objective)
 
 optprob2 = Optimization.OptimizationProblem(optf, res1.u)
 res2 = Optimization.solve(optprob2, OptimizationOptimisers.Adam(0.001), callback = callback, maxiters = 1000)
