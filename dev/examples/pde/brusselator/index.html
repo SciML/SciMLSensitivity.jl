@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Learning Nonlinear Reaction Dynamics in the 2D Brusselator PDE Using Universal Differential Equations · SciMLSensitivity.jl</title><meta name="title" content="Learning Nonlinear Reaction Dynamics in the 2D Brusselator PDE Using Universal Differential Equations · SciMLSensitivity.jl"/><meta property="og:title" content="Learning Nonlinear Reaction Dynamics in the 2D Brusselator PDE Using Universal Differential Equations · SciMLSensitivity.jl"/><meta property="twitter:title" content="Learning Nonlinear Reaction Dynamics in the 2D Brusselator PDE Using Universal Differential Equations · SciMLSensitivity.jl"/><meta name="description" content="Documentation for SciMLSensitivity.jl."/><meta property="og:description" content="Documentation for SciMLSensitivity.jl."/><meta property="twitter:description" content="Documentation for SciMLSensitivity.jl."/><meta property="og:url" content="https://docs.sciml.ai/SciMLSensitivity/stable/examples/pde/brusselator/"/><meta property="twitter:url" content="https://docs.sciml.ai/SciMLSensitivity/stable/examples/pde/brusselator/"/><link rel="canonical" href="https://docs.sciml.ai/SciMLSensitivity/stable/examples/pde/brusselator/"/><script data-outdated-warner src="../../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.050/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../../assets/documenter.js"></script><script src="../../../search_index.js"></script><script src="../../../siteinfo.js"></script><script src="../../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../../assets/themeswap.js"></script><link href="../../../assets/favicon.ico" rel="icon" type="image/x-icon"/></head><body><div id="documenter"><nav class="docs-sidebar"><a class="docs-logo" href="../../../"><img src="../../../assets/logo.png" alt="SciMLSensitivity.jl logo"/></a><div class="docs-package-name"><span class="docs-autofit"><a href="../../../">SciMLSensitivity.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../../">SciMLSensitivity: Automatic Differentiation and Adjoints for (Differential) Equation Solvers</a></li><li><a class="tocitem" href="../../../getting_started/">Getting Started with SciMLSensitivity: Differentiating ODE Solutions</a></li><li><span class="tocitem">Tutorials</span><ul><li><a class="tocitem" href="../../../tutorials/parameter_estimation_ode/">Parameter Estimation of Ordinary Differential Equations</a></li><li><a class="tocitem" href="../../../tutorials/direct_sensitivity/">Direct Sensitivity Analysis Functionality</a></li><li><a class="tocitem" href="../../../tutorials/adjoint_continuous_functional/">Adjoint Sensitivity Analysis of Continuous Functionals</a></li><li><a class="tocitem" href="../../../tutorials/data_parallel/">Data-Parallel Multithreaded, Distributed, and Multi-GPU Batching</a></li><li><a class="tocitem" href="../../../tutorials/chaotic_ode/">Sensitivity analysis for chaotic systems (shadowing methods)</a></li><li><input class="collapse-toggle" id="menuitem-3-6" type="checkbox"/><label class="tocitem" for="menuitem-3-6"><span class="docs-label">Training Techniques and Tips</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../../tutorials/training_tips/local_minima/">Strategies to Avoid Local Minima</a></li><li><a class="tocitem" href="../../../tutorials/training_tips/divergence/">Handling Divergent and Unstable Trajectories</a></li><li><a class="tocitem" href="../../../tutorials/training_tips/multiple_nn/">Simultaneous Fitting of Multiple Neural Networks</a></li></ul></li></ul></li><li><a class="tocitem" href="../../../faq/">Frequently Asked Questions (FAQ)</a></li><li><span class="tocitem">Examples</span><ul><li><input class="collapse-toggle" id="menuitem-5-1" type="checkbox"/><label class="tocitem" for="menuitem-5-1"><span class="docs-label">Ordinary Differential Equations (ODEs)</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../ode/exogenous_input/">Handling Exogenous Input Signals</a></li><li><a class="tocitem" href="../../ode/prediction_error_method/">Prediction error method (PEM)</a></li><li><a class="tocitem" href="../../ode/second_order_adjoints/">Newton and Hessian-Free Newton-Krylov with Second Order Adjoint Sensitivity Analysis</a></li><li><a class="tocitem" href="../../ode/second_order_neural/">Neural Second Order Ordinary Differential Equation</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-2" type="checkbox"/><label class="tocitem" for="menuitem-5-2"><span class="docs-label">Neural Ordinary Differential Equations (Neural ODE)</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../neural_ode/simplechains/">Faster Neural Ordinary Differential Equations with SimpleChains</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-3" type="checkbox"/><label class="tocitem" for="menuitem-5-3"><span class="docs-label">Stochastic Differential Equations (SDEs)</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../sde/optimization_sde/">Optimization of Stochastic Differential Equations</a></li><li><a class="tocitem" href="../../sde/SDE_control/">Controlling Stochastic Differential Equations</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-4" type="checkbox"/><label class="tocitem" for="menuitem-5-4"><span class="docs-label">Delay Differential Equations (DDEs)</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../dde/delay_diffeq/">Delay Differential Equations</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-5" type="checkbox" checked/><label class="tocitem" for="menuitem-5-5"><span class="docs-label">Partial Differential Equations (PDEs)</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../pde_constrained/">Partial Differential Equation (PDE) Constrained Optimization</a></li><li class="is-active"><a class="tocitem" href>Learning Nonlinear Reaction Dynamics in the 2D Brusselator PDE Using Universal Differential Equations</a><ul class="internal"><li><a class="tocitem" href="#Introduction"><span>Introduction</span></a></li><li><a class="tocitem" href="#The-Brusselator-PDE"><span>The Brusselator PDE</span></a></li><li><a class="tocitem" href="#Numerical-Discretization"><span>Numerical Discretization</span></a></li><li><a class="tocitem" href="#Finite-Difference-Laplacian-and-Forcing"><span>Finite Difference Laplacian and Forcing</span></a></li><li><a class="tocitem" href="#Generating-Training-Data"><span>Generating Training Data</span></a></li><li><a class="tocitem" href="#Visualizing-Mean-Concentration-Over-Time"><span>Visualizing Mean Concentration Over Time</span></a></li><li><a class="tocitem" href="#Universal-Differential-Equation-(UDE)-Formulation"><span>Universal Differential Equation (UDE) Formulation</span></a></li><li><a class="tocitem" href="#Loss-Function-and-Optimization"><span>Loss Function and Optimization</span></a></li><li><a class="tocitem" href="#Results-and-Conclusion"><span>Results and Conclusion</span></a></li></ul></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-6" type="checkbox"/><label class="tocitem" for="menuitem-5-6"><span class="docs-label">Hybrid and Jump Equations</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../hybrid_jump/hybrid_diffeq/">Training Neural Networks in Hybrid Differential Equations</a></li><li><a class="tocitem" href="../../hybrid_jump/bouncing_ball/">Bouncing Ball Hybrid ODE Optimization</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-7" type="checkbox"/><label class="tocitem" for="menuitem-5-7"><span class="docs-label">Bayesian Estimation</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../bayesian/turing_bayesian/">Bayesian Estimation of Differential Equations with Probabilistic Programming</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-8" type="checkbox"/><label class="tocitem" for="menuitem-5-8"><span class="docs-label">Optimal and Model Predictive Control</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../optimal_control/optimal_control/">Solving Optimal Control Problems with Universal Differential Equations</a></li><li><a class="tocitem" href="../../optimal_control/feedback_control/">Universal Differential Equations for Neural Feedback Control</a></li></ul></li></ul></li><li><span class="tocitem">Manual and APIs</span><ul><li><a class="tocitem" href="../../../manual/differential_equation_sensitivities/">Sensitivity Algorithms for Differential Equations with Automatic Differentiation (AD)</a></li><li><a class="tocitem" href="../../../manual/nonlinear_solve_sensitivities/">Sensitivity Algorithms for Nonlinear Problems with Automatic Differentiation (AD)</a></li><li><a class="tocitem" href="../../../manual/direct_forward_sensitivity/">Direct Forward Sensitivity Analysis of ODEs</a></li><li><a class="tocitem" href="../../../manual/direct_adjoint_sensitivities/">Direct Adjoint Sensitivities of Differential Equations</a></li></ul></li><li><a class="tocitem" href="../../../Benchmark/">Benchmarks</a></li><li><a class="tocitem" href="../../../sensitivity_math/">Sensitivity Math Details</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Examples</a></li><li><a class="is-disabled">Partial Differential Equations (PDEs)</a></li><li class="is-active"><a href>Learning Nonlinear Reaction Dynamics in the 2D Brusselator PDE Using Universal Differential Equations</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Learning Nonlinear Reaction Dynamics in the 2D Brusselator PDE Using Universal Differential Equations</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/SciML/SciMLSensitivity.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/SciML/SciMLSensitivity.jl/blob/master/docs/src/examples/pde/brusselator.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Learning-Nonlinear-Reaction-Dynamics-in-the-2D-Brusselator-PDE-Using-Universal-Differential-Equations"><a class="docs-heading-anchor" href="#Learning-Nonlinear-Reaction-Dynamics-in-the-2D-Brusselator-PDE-Using-Universal-Differential-Equations">Learning Nonlinear Reaction Dynamics in the 2D Brusselator PDE Using Universal Differential Equations</a><a id="Learning-Nonlinear-Reaction-Dynamics-in-the-2D-Brusselator-PDE-Using-Universal-Differential-Equations-1"></a><a class="docs-heading-anchor-permalink" href="#Learning-Nonlinear-Reaction-Dynamics-in-the-2D-Brusselator-PDE-Using-Universal-Differential-Equations" title="Permalink"></a></h1><h2 id="Introduction"><a class="docs-heading-anchor" href="#Introduction">Introduction</a><a id="Introduction-1"></a><a class="docs-heading-anchor-permalink" href="#Introduction" title="Permalink"></a></h2><p>The Brusselator is a mathematical model used to describe oscillating chemical reactions and spatial pattern formation, capturing how concentrations of chemical species evolve over time and space. In this documentation, we simulate the two-dimensional Brusselator partial differential equation (PDE) on a periodic square domain, generate time-resolved data using a finite difference discretization, and use this data to train a <strong>Universal Differential Equation (UDE)</strong>. Specifically, we replace the known nonlinear reaction term with a neural network, enabling us to learn complex dynamics directly from the generated data while preserving the known physical structure of the system.</p><h2 id="The-Brusselator-PDE"><a class="docs-heading-anchor" href="#The-Brusselator-PDE">The Brusselator PDE</a><a id="The-Brusselator-PDE-1"></a><a class="docs-heading-anchor-permalink" href="#The-Brusselator-PDE" title="Permalink"></a></h2><p>The Brusselator PDE is defined on a unit square periodic domain as follows:</p><p class="math-container">\[\frac{\partial U}{\partial t} = B + U^2V - (A+1)U + \alpha \nabla^2 U + f(x, y, t)\]</p><p class="math-container">\[\frac{\partial V}{\partial t} = AU - U^2V + \alpha \nabla^2 V\]</p><p>where <span>$A=3.4, B=1$</span> and the forcing term is:</p><p class="math-container">\[f(x, y, t) =
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Learning Nonlinear Reaction Dynamics in the 2D Brusselator PDE Using Universal Differential Equations · SciMLSensitivity.jl</title><meta name="title" content="Learning Nonlinear Reaction Dynamics in the 2D Brusselator PDE Using Universal Differential Equations · SciMLSensitivity.jl"/><meta property="og:title" content="Learning Nonlinear Reaction Dynamics in the 2D Brusselator PDE Using Universal Differential Equations · SciMLSensitivity.jl"/><meta property="twitter:title" content="Learning Nonlinear Reaction Dynamics in the 2D Brusselator PDE Using Universal Differential Equations · SciMLSensitivity.jl"/><meta name="description" content="Documentation for SciMLSensitivity.jl."/><meta property="og:description" content="Documentation for SciMLSensitivity.jl."/><meta property="twitter:description" content="Documentation for SciMLSensitivity.jl."/><meta property="og:url" content="https://docs.sciml.ai/SciMLSensitivity/stable/examples/pde/brusselator/"/><meta property="twitter:url" content="https://docs.sciml.ai/SciMLSensitivity/stable/examples/pde/brusselator/"/><link rel="canonical" href="https://docs.sciml.ai/SciMLSensitivity/stable/examples/pde/brusselator/"/><script data-outdated-warner src="../../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../../assets/documenter.js"></script><script src="../../../search_index.js"></script><script src="../../../siteinfo.js"></script><script src="../../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../../assets/themeswap.js"></script><link href="../../../assets/favicon.ico" rel="icon" type="image/x-icon"/></head><body><div id="documenter"><nav class="docs-sidebar"><a class="docs-logo" href="../../../"><img src="../../../assets/logo.png" alt="SciMLSensitivity.jl logo"/></a><div class="docs-package-name"><span class="docs-autofit"><a href="../../../">SciMLSensitivity.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../../">SciMLSensitivity: Automatic Differentiation and Adjoints for (Differential) Equation Solvers</a></li><li><a class="tocitem" href="../../../getting_started/">Getting Started with SciMLSensitivity: Differentiating ODE Solutions</a></li><li><span class="tocitem">Tutorials</span><ul><li><a class="tocitem" href="../../../tutorials/parameter_estimation_ode/">Parameter Estimation of Ordinary Differential Equations</a></li><li><a class="tocitem" href="../../../tutorials/direct_sensitivity/">Direct Sensitivity Analysis Functionality</a></li><li><a class="tocitem" href="../../../tutorials/adjoint_continuous_functional/">Adjoint Sensitivity Analysis of Continuous Functionals</a></li><li><a class="tocitem" href="../../../tutorials/data_parallel/">Data-Parallel Multithreaded, Distributed, and Multi-GPU Batching</a></li><li><a class="tocitem" href="../../../tutorials/chaotic_ode/">Sensitivity analysis for chaotic systems (shadowing methods)</a></li><li><input class="collapse-toggle" id="menuitem-3-6" type="checkbox"/><label class="tocitem" for="menuitem-3-6"><span class="docs-label">Training Techniques and Tips</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../../tutorials/training_tips/local_minima/">Strategies to Avoid Local Minima</a></li><li><a class="tocitem" href="../../../tutorials/training_tips/divergence/">Handling Divergent and Unstable Trajectories</a></li><li><a class="tocitem" href="../../../tutorials/training_tips/multiple_nn/">Simultaneous Fitting of Multiple Neural Networks</a></li></ul></li></ul></li><li><a class="tocitem" href="../../../faq/">Frequently Asked Questions (FAQ)</a></li><li><span class="tocitem">Examples</span><ul><li><input class="collapse-toggle" id="menuitem-5-1" type="checkbox"/><label class="tocitem" for="menuitem-5-1"><span class="docs-label">Ordinary Differential Equations (ODEs)</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../ode/exogenous_input/">Handling Exogenous Input Signals</a></li><li><a class="tocitem" href="../../ode/prediction_error_method/">Prediction error method (PEM)</a></li><li><a class="tocitem" href="../../ode/second_order_adjoints/">Newton and Hessian-Free Newton-Krylov with Second Order Adjoint Sensitivity Analysis</a></li><li><a class="tocitem" href="../../ode/second_order_neural/">Neural Second Order Ordinary Differential Equation</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-2" type="checkbox"/><label class="tocitem" for="menuitem-5-2"><span class="docs-label">Neural Ordinary Differential Equations (Neural ODE)</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../neural_ode/simplechains/">Faster Neural Ordinary Differential Equations with SimpleChains</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-3" type="checkbox"/><label class="tocitem" for="menuitem-5-3"><span class="docs-label">Stochastic Differential Equations (SDEs)</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../sde/optimization_sde/">Optimization of Stochastic Differential Equations</a></li><li><a class="tocitem" href="../../sde/SDE_control/">Controlling Stochastic Differential Equations</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-4" type="checkbox"/><label class="tocitem" for="menuitem-5-4"><span class="docs-label">Delay Differential Equations (DDEs)</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../dde/delay_diffeq/">Delay Differential Equations</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-5" type="checkbox" checked/><label class="tocitem" for="menuitem-5-5"><span class="docs-label">Partial Differential Equations (PDEs)</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../pde_constrained/">Partial Differential Equation (PDE) Constrained Optimization</a></li><li class="is-active"><a class="tocitem" href>Learning Nonlinear Reaction Dynamics in the 2D Brusselator PDE Using Universal Differential Equations</a><ul class="internal"><li><a class="tocitem" href="#Introduction"><span>Introduction</span></a></li><li><a class="tocitem" href="#The-Brusselator-PDE"><span>The Brusselator PDE</span></a></li><li><a class="tocitem" href="#Numerical-Discretization"><span>Numerical Discretization</span></a></li><li><a class="tocitem" href="#Finite-Difference-Laplacian-and-Forcing"><span>Finite Difference Laplacian and Forcing</span></a></li><li><a class="tocitem" href="#Generating-Training-Data"><span>Generating Training Data</span></a></li><li><a class="tocitem" href="#Visualizing-Mean-Concentration-Over-Time"><span>Visualizing Mean Concentration Over Time</span></a></li><li><a class="tocitem" href="#Universal-Differential-Equation-(UDE)-Formulation"><span>Universal Differential Equation (UDE) Formulation</span></a></li><li><a class="tocitem" href="#Loss-Function-and-Optimization"><span>Loss Function and Optimization</span></a></li><li><a class="tocitem" href="#Results-and-Conclusion"><span>Results and Conclusion</span></a></li></ul></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-6" type="checkbox"/><label class="tocitem" for="menuitem-5-6"><span class="docs-label">Hybrid and Jump Equations</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../hybrid_jump/hybrid_diffeq/">Training Neural Networks in Hybrid Differential Equations</a></li><li><a class="tocitem" href="../../hybrid_jump/bouncing_ball/">Bouncing Ball Hybrid ODE Optimization</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-7" type="checkbox"/><label class="tocitem" for="menuitem-5-7"><span class="docs-label">Bayesian Estimation</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../bayesian/turing_bayesian/">Bayesian Estimation of Differential Equations with Probabilistic Programming</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-8" type="checkbox"/><label class="tocitem" for="menuitem-5-8"><span class="docs-label">Optimal and Model Predictive Control</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../optimal_control/optimal_control/">Solving Optimal Control Problems with Universal Differential Equations</a></li><li><a class="tocitem" href="../../optimal_control/feedback_control/">Universal Differential Equations for Neural Feedback Control</a></li></ul></li></ul></li><li><span class="tocitem">Manual and APIs</span><ul><li><a class="tocitem" href="../../../manual/differential_equation_sensitivities/">Sensitivity Algorithms for Differential Equations with Automatic Differentiation (AD)</a></li><li><a class="tocitem" href="../../../manual/nonlinear_solve_sensitivities/">Sensitivity Algorithms for Nonlinear Problems with Automatic Differentiation (AD)</a></li><li><a class="tocitem" href="../../../manual/optimization_sensitivities/">Sensitivity Algorithms for Optimization Problems</a></li><li><a class="tocitem" href="../../../manual/direct_forward_sensitivity/">Direct Forward Sensitivity Analysis of ODEs</a></li><li><a class="tocitem" href="../../../manual/direct_adjoint_sensitivities/">Direct Adjoint Sensitivities of Differential Equations</a></li><li><a class="tocitem" href="../../../manual/internals/">Developer Internals</a></li></ul></li><li><a class="tocitem" href="../../../Benchmark/">Benchmarks</a></li><li><a class="tocitem" href="../../../sensitivity_math/">Sensitivity Math Details</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Examples</a></li><li><a class="is-disabled">Partial Differential Equations (PDEs)</a></li><li class="is-active"><a href>Learning Nonlinear Reaction Dynamics in the 2D Brusselator PDE Using Universal Differential Equations</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Learning Nonlinear Reaction Dynamics in the 2D Brusselator PDE Using Universal Differential Equations</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/SciML/SciMLSensitivity.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/SciML/SciMLSensitivity.jl/blob/master/docs/src/examples/pde/brusselator.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Learning-Nonlinear-Reaction-Dynamics-in-the-2D-Brusselator-PDE-Using-Universal-Differential-Equations"><a class="docs-heading-anchor" href="#Learning-Nonlinear-Reaction-Dynamics-in-the-2D-Brusselator-PDE-Using-Universal-Differential-Equations">Learning Nonlinear Reaction Dynamics in the 2D Brusselator PDE Using Universal Differential Equations</a><a id="Learning-Nonlinear-Reaction-Dynamics-in-the-2D-Brusselator-PDE-Using-Universal-Differential-Equations-1"></a><a class="docs-heading-anchor-permalink" href="#Learning-Nonlinear-Reaction-Dynamics-in-the-2D-Brusselator-PDE-Using-Universal-Differential-Equations" title="Permalink"></a></h1><h2 id="Introduction"><a class="docs-heading-anchor" href="#Introduction">Introduction</a><a id="Introduction-1"></a><a class="docs-heading-anchor-permalink" href="#Introduction" title="Permalink"></a></h2><p>The Brusselator is a mathematical model used to describe oscillating chemical reactions and spatial pattern formation, capturing how concentrations of chemical species evolve over time and space. In this documentation, we simulate the two-dimensional Brusselator partial differential equation (PDE) on a periodic square domain, generate time-resolved data using a finite difference discretization, and use this data to train a <strong>Universal Differential Equation (UDE)</strong>. Specifically, we replace the known nonlinear reaction term with a neural network, enabling us to learn complex dynamics directly from the generated data while preserving the known physical structure of the system.</p><h2 id="The-Brusselator-PDE"><a class="docs-heading-anchor" href="#The-Brusselator-PDE">The Brusselator PDE</a><a id="The-Brusselator-PDE-1"></a><a class="docs-heading-anchor-permalink" href="#The-Brusselator-PDE" title="Permalink"></a></h2><p>The Brusselator PDE is defined on a unit square periodic domain as follows:</p><p class="math-container">\[\frac{\partial U}{\partial t} = B + U^2V - (A+1)U + \alpha \nabla^2 U + f(x, y, t)\]</p><p class="math-container">\[\frac{\partial V}{\partial t} = AU - U^2V + \alpha \nabla^2 V\]</p><p>where <span>$A=3.4, B=1$</span> and the forcing term is:</p><p class="math-container">\[f(x, y, t) =
 \begin{cases}
 5 &amp; \text{if } (x - 0.3)^2 + (y - 0.6)^2 \leq 0.1^2 \text{ and } t \geq 1.1 \\
 0 &amp; \text{otherwise}
@@ -87,186 +87,186 @@ u_true = Array(sol_truth)</code></pre><pre class="documenter-example-output"><co
  0.0       0.0       0.0       0.0       …  0.0       0.0       0.0
 
 [:, :, 1, 2] =
- 0.899116  0.899099  0.899066  0.899022  …  0.899065  0.899098  0.899116
- 0.899118  0.899101  0.89907   0.899028     0.899069  0.8991    0.899118
- 0.899121  0.899105  0.899076  0.899039     0.899076  0.899104  0.899121
- 0.899124  0.899109  0.899083  0.899052     0.899083  0.89911   0.899125
- 0.899127  0.899114  0.899092  0.899065     0.899092  0.899115  0.899128
- 0.899132  0.899119  0.899099  0.899077  …  0.8991    0.89912   0.899133
- 0.899136  0.899124  0.899105  0.899087     0.899106  0.899125  0.899136
- 0.899137  0.899125  0.899108  0.899092     0.89911   0.899127  0.899138
- 0.899137  0.899126  0.899109  0.899091     0.89911   0.899127  0.899137
- 0.899136  0.899124  0.899104  0.899086     0.899107  0.899125  0.899136
- 0.899133  0.899119  0.899099  0.899077  …  0.8991    0.899121  0.899133
- 0.899128  0.899114  0.899091  0.899064     0.899093  0.899115  0.899128
- 0.899124  0.899109  0.899083  0.89905      0.899084  0.899111  0.899124
- 0.899121  0.899104  0.899075  0.899037     0.899077  0.899105  0.899121
- 0.899118  0.8991    0.899068  0.899026     0.899069  0.899102  0.899118
- 0.899116  0.899099  0.899065  0.899021  …  0.899065  0.899098  0.899116
+ 0.899677  0.899677  0.899677  0.899676  …  0.899677  0.899677  0.899677
+ 0.899676  0.899676  0.899676  0.899675     0.899676  0.899676  0.899676
+ 0.899675  0.899675  0.899674  0.899673     0.899674  0.899675  0.899675
+ 0.899674  0.899673  0.899672  0.89967      0.899672  0.899673  0.899674
+ 0.899672  0.899671  0.899669  0.899667     0.899669  0.899671  0.899672
+ 0.899671  0.89967   0.899667  0.899665  …  0.899667  0.89967   0.899671
+ 0.89967   0.899668  0.899666  0.899663     0.899666  0.899668  0.89967
+ 0.899669  0.899668  0.899665  0.899662     0.899665  0.899668  0.899669
+ 0.899669  0.899668  0.899665  0.899662     0.899665  0.899668  0.899669
+ 0.89967   0.899668  0.899666  0.899663     0.899666  0.899668  0.89967
+ 0.899671  0.89967   0.899667  0.899665  …  0.899667  0.89967   0.899671
+ 0.899672  0.899671  0.899669  0.899667     0.899669  0.899671  0.899672
+ 0.899674  0.899673  0.899672  0.89967      0.899672  0.899673  0.899674
+ 0.899675  0.899675  0.899674  0.899673     0.899674  0.899675  0.899675
+ 0.899676  0.899676  0.899676  0.899675     0.899676  0.899676  0.899676
+ 0.899677  0.899677  0.899677  0.899676  …  0.899677  0.899677  0.899677
 
 [:, :, 2, 2] =
- 2.38363  2.38363  2.38365  2.38366  …  2.38366  2.38365  2.38363  2.38363
- 2.38361  2.38362  2.38363  2.38364     2.38364  2.38363  2.38362  2.38361
- 2.38358  2.38359  2.3836   2.38361     2.38361  2.3836   2.38359  2.38358
- 2.38355  2.38355  2.38356  2.38356     2.38356  2.38356  2.38355  2.38355
- 2.38351  2.38351  2.38351  2.38351     2.38351  2.38351  2.38351  2.38351
- 2.38347  2.38347  2.38347  2.38347  …  2.38346  2.38347  2.38347  2.38347
- 2.38344  2.38344  2.38344  2.38343     2.38343  2.38344  2.38344  2.38344
- 2.38343  2.38343  2.38342  2.38341     2.38341  2.38342  2.38342  2.38343
- 2.38343  2.38343  2.38342  2.38341     2.38341  2.38342  2.38342  2.38343
- 2.38344  2.38344  2.38344  2.38343     2.38343  2.38344  2.38344  2.38344
- 2.38347  2.38347  2.38347  2.38346  …  2.38346  2.38347  2.38347  2.38347
- 2.3835   2.38351  2.38351  2.38351     2.38351  2.38351  2.38351  2.3835
- 2.38354  2.38355  2.38355  2.38356     2.38356  2.38355  2.38355  2.38355
- 2.38358  2.38359  2.38359  2.3836      2.3836   2.3836   2.38359  2.38358
- 2.38361  2.38362  2.38363  2.38364     2.38364  2.38363  2.38362  2.38361
- 2.38363  2.38363  2.38365  2.38366  …  2.38366  2.38365  2.38363  2.38363
+ 2.38331  2.38331  2.38331  2.38331  …  2.38331  2.38331  2.38331  2.38331
+ 2.38331  2.38331  2.38331  2.38331     2.38331  2.38331  2.38331  2.38331
+ 2.38331  2.38331  2.38331  2.38331     2.38331  2.38331  2.38331  2.38331
+ 2.38331  2.38331  2.38331  2.38331     2.38331  2.38331  2.38331  2.38331
+ 2.38331  2.38331  2.38331  2.38332     2.38332  2.38331  2.38331  2.38331
+ 2.38331  2.38331  2.38332  2.38332  …  2.38332  2.38332  2.38331  2.38331
+ 2.38331  2.38332  2.38332  2.38332     2.38332  2.38332  2.38332  2.38331
+ 2.38331  2.38332  2.38332  2.38332     2.38332  2.38332  2.38332  2.38331
+ 2.38331  2.38332  2.38332  2.38332     2.38332  2.38332  2.38332  2.38331
+ 2.38331  2.38331  2.38332  2.38332     2.38332  2.38332  2.38332  2.38331
+ 2.38331  2.38331  2.38332  2.38332  …  2.38332  2.38332  2.38331  2.38331
+ 2.38331  2.38331  2.38331  2.38332     2.38332  2.38331  2.38331  2.38331
+ 2.38331  2.38331  2.38331  2.38331     2.38331  2.38331  2.38331  2.38331
+ 2.38331  2.38331  2.38331  2.38331     2.38331  2.38331  2.38331  2.38331
+ 2.38331  2.38331  2.38331  2.38331     2.38331  2.38331  2.38331  2.38331
+ 2.38331  2.38331  2.38331  2.38331  …  2.38331  2.38331  2.38331  2.38331
 
 [:, :, 1, 3] =
- 0.519506  0.519505  0.519504  0.519502  …  0.519504  0.519505  0.519506
- 0.519505  0.519505  0.519503  0.519501     0.519503  0.519505  0.519505
- 0.519504  0.519503  0.519501  0.519499     0.519501  0.519503  0.519504
- 0.519503  0.519502  0.519499  0.519496     0.519499  0.519502  0.519503
- 0.519501  0.5195    0.519497  0.519493     0.519497  0.5195    0.519501
- 0.5195    0.519498  0.519495  0.519491  …  0.519495  0.519498  0.5195
- 0.519499  0.519497  0.519494  0.519489     0.519493  0.519497  0.519499
- 0.519498  0.519496  0.519493  0.519488     0.519493  0.519496  0.519498
- 0.519498  0.519496  0.519493  0.519488     0.519493  0.519496  0.519498
- 0.519499  0.519497  0.519493  0.519489     0.519493  0.519497  0.519499
- 0.5195    0.519498  0.519495  0.519491  …  0.519495  0.519498  0.5195
- 0.519501  0.5195    0.519497  0.519493     0.519497  0.5195    0.519501
- 0.519503  0.519501  0.519499  0.519496     0.519499  0.519501  0.519503
- 0.519504  0.519503  0.519501  0.519499     0.519501  0.519503  0.519504
- 0.519505  0.519504  0.519503  0.519501     0.519503  0.519504  0.519505
- 0.519506  0.519505  0.519504  0.519502  …  0.519504  0.519505  0.519506
+ 0.519475  0.519474  0.519473  0.519472  …  0.519473  0.519475  0.519475
+ 0.519475  0.519474  0.519473  0.519471     0.519473  0.519474  0.519475
+ 0.519474  0.519474  0.519472  0.519471     0.519472  0.519474  0.519474
+ 0.519474  0.519473  0.519471  0.51947      0.519472  0.519473  0.519474
+ 0.519473  0.519472  0.519471  0.519468     0.519471  0.519472  0.519473
+ 0.519473  0.519472  0.51947   0.519468  …  0.51947   0.519472  0.519473
+ 0.519472  0.519471  0.519469  0.519467     0.519469  0.519471  0.519472
+ 0.519472  0.519471  0.519469  0.519467     0.519469  0.519471  0.519472
+ 0.519472  0.519471  0.519469  0.519467     0.519469  0.519471  0.519472
+ 0.519472  0.519471  0.519469  0.519467     0.519469  0.519471  0.519472
+ 0.519472  0.519472  0.51947   0.519468  …  0.51947   0.519472  0.519473
+ 0.519473  0.519472  0.519471  0.519469     0.519471  0.519472  0.519473
+ 0.519474  0.519473  0.519471  0.51947      0.519471  0.519473  0.519474
+ 0.519474  0.519474  0.519472  0.519471     0.519472  0.519474  0.519474
+ 0.519475  0.519474  0.519473  0.519471     0.519473  0.519474  0.519475
+ 0.519475  0.519474  0.519473  0.519472  …  0.519473  0.519474  0.519475
 
 [:, :, 2, 3] =
- 2.92005  2.92005  2.92005  2.92005  …  2.92005  2.92005  2.92005  2.92005
- 2.92005  2.92005  2.92005  2.92005     2.92005  2.92005  2.92005  2.92005
- 2.92005  2.92005  2.92005  2.92006     2.92005  2.92005  2.92005  2.92005
- 2.92005  2.92005  2.92006  2.92006     2.92006  2.92006  2.92005  2.92005
- 2.92005  2.92005  2.92006  2.92006     2.92006  2.92006  2.92005  2.92005
- 2.92005  2.92006  2.92006  2.92006  …  2.92006  2.92006  2.92006  2.92005
- 2.92006  2.92006  2.92006  2.92007     2.92007  2.92006  2.92006  2.92006
- 2.92006  2.92006  2.92006  2.92007     2.92007  2.92006  2.92006  2.92006
- 2.92006  2.92006  2.92006  2.92007     2.92007  2.92006  2.92006  2.92006
- 2.92006  2.92006  2.92006  2.92007     2.92007  2.92006  2.92006  2.92006
- 2.92005  2.92006  2.92006  2.92006  …  2.92006  2.92006  2.92006  2.92005
- 2.92005  2.92006  2.92006  2.92006     2.92006  2.92006  2.92005  2.92005
- 2.92005  2.92005  2.92006  2.92006     2.92006  2.92005  2.92005  2.92005
- 2.92005  2.92005  2.92005  2.92006     2.92006  2.92005  2.92005  2.92005
- 2.92005  2.92005  2.92005  2.92005     2.92005  2.92005  2.92005  2.92005
- 2.92005  2.92005  2.92005  2.92005  …  2.92005  2.92005  2.92005  2.92005
+ 2.92  2.92  2.92     2.92     2.92     …  2.92     2.92     2.92  2.92
+ 2.92  2.92  2.92     2.92     2.92        2.92     2.92     2.92  2.92
+ 2.92  2.92  2.92     2.92     2.92001     2.92     2.92     2.92  2.92
+ 2.92  2.92  2.92     2.92     2.92001     2.92001  2.92     2.92  2.92
+ 2.92  2.92  2.92     2.92001  2.92001     2.92001  2.92     2.92  2.92
+ 2.92  2.92  2.92     2.92001  2.92001  …  2.92001  2.92001  2.92  2.92
+ 2.92  2.92  2.92001  2.92001  2.92001     2.92001  2.92001  2.92  2.92
+ 2.92  2.92  2.92001  2.92001  2.92001     2.92001  2.92001  2.92  2.92
+ 2.92  2.92  2.92001  2.92001  2.92001     2.92001  2.92001  2.92  2.92
+ 2.92  2.92  2.92     2.92001  2.92001     2.92001  2.92001  2.92  2.92
+ 2.92  2.92  2.92     2.92001  2.92001  …  2.92001  2.92     2.92  2.92
+ 2.92  2.92  2.92     2.92001  2.92001     2.92001  2.92     2.92  2.92
+ 2.92  2.92  2.92     2.92001  2.92001     2.92001  2.92     2.92  2.92
+ 2.92  2.92  2.92     2.92     2.92001     2.92     2.92     2.92  2.92
+ 2.92  2.92  2.92     2.92     2.92001     2.92     2.92     2.92  2.92
+ 2.92  2.92  2.92     2.92     2.92     …  2.92     2.92     2.92  2.92
 
 ;;;; … 
 
 [:, :, 1, 22] =
- 0.560686  0.560661  0.560686  0.560758  …  0.561022  0.560873  0.560758
- 0.560778  0.560747  0.560778  0.560869     0.561219  0.561019  0.560869
- 0.56087   0.560832  0.56087   0.560984     0.561441  0.561174  0.560984
- 0.560948  0.560903  0.560948  0.561082     0.561655  0.561314  0.561082
- 0.560996  0.560947  0.560996  0.561145     0.561806  0.561407  0.561145
- 0.561004  0.560955  0.561004  0.561156  …  0.561831  0.561422  0.561156
- 0.560971  0.560925  0.560971  0.561112     0.561721  0.561357  0.561112
- 0.560904  0.560863  0.560904  0.561026     0.561528  0.561233  0.561026
- 0.560816  0.560782  0.560816  0.560916     0.561307  0.561081  0.560916
- 0.560722  0.560695  0.560722  0.560802     0.561099  0.56093   0.560802
- 0.560637  0.560615  0.560637  0.5607    …  0.560927  0.5608    0.5607
- 0.560571  0.560553  0.560571  0.560623     0.560803  0.560703  0.560623
- 0.560533  0.560517  0.560533  0.560578     0.560733  0.560648  0.560578
- 0.560526  0.560511  0.560526  0.56057      0.560721  0.560638  0.56057
- 0.560552  0.560535  0.560552  0.5606       0.560767  0.560675  0.5606
- 0.560607  0.560587  0.560607  0.560665  …  0.560868  0.560755  0.560665
+ 0.557867  0.557842  0.557867  0.557939  …  0.558203  0.558054  0.557939
+ 0.557959  0.557928  0.557959  0.55805      0.5584    0.5582    0.558051
+ 0.558051  0.558014  0.558051  0.558165     0.558622  0.558355  0.558165
+ 0.558129  0.558085  0.558129  0.558263     0.558835  0.558495  0.558264
+ 0.558177  0.558128  0.558177  0.558326     0.558987  0.558588  0.558326
+ 0.558185  0.558136  0.558185  0.558336  …  0.559012  0.558603  0.558336
+ 0.558152  0.558106  0.558152  0.558293     0.558902  0.558538  0.558293
+ 0.558085  0.558044  0.558085  0.558207     0.558708  0.558414  0.558207
+ 0.557997  0.557963  0.557997  0.558097     0.558488  0.558262  0.558097
+ 0.557903  0.557876  0.557903  0.557983     0.55828   0.558111  0.557983
+ 0.557818  0.557796  0.557818  0.557881  …  0.558107  0.557981  0.557881
+ 0.557752  0.557734  0.557752  0.557804     0.557984  0.557884  0.557804
+ 0.557714  0.557698  0.557714  0.557759     0.557914  0.557829  0.557759
+ 0.557707  0.557692  0.557707  0.557751     0.557902  0.557819  0.557751
+ 0.557733  0.557716  0.557733  0.557781     0.557948  0.557856  0.557781
+ 0.557788  0.557769  0.557788  0.557846  …  0.558049  0.557936  0.557846
 
 [:, :, 2, 22] =
- 4.98031  4.98031  4.98031  4.9803   …  4.9803   4.9803  4.9803   4.9803
- 4.9803   4.9803   4.9803   4.9803      4.9803   4.9803  4.9803   4.9803
- 4.9803   4.9803   4.9803   4.9803      4.98029  4.9803  4.9803   4.9803
- 4.9803   4.9803   4.9803   4.9803      4.98029  4.9803  4.9803   4.9803
- 4.9803   4.9803   4.9803   4.9803      4.98029  4.9803  4.9803   4.9803
- 4.9803   4.9803   4.9803   4.9803   …  4.98029  4.9803  4.9803   4.9803
- 4.9803   4.9803   4.9803   4.9803      4.98029  4.9803  4.9803   4.9803
- 4.9803   4.9803   4.9803   4.9803      4.98029  4.9803  4.9803   4.9803
- 4.98031  4.98031  4.9803   4.9803      4.9803   4.9803  4.9803   4.9803
- 4.98031  4.98031  4.98031  4.9803      4.9803   4.9803  4.9803   4.98031
- 4.98031  4.98031  4.98031  4.98031  …  4.9803   4.9803  4.9803   4.98031
- 4.98031  4.98031  4.98031  4.98031     4.9803   4.9803  4.98031  4.98031
- 4.98031  4.98031  4.98031  4.98031     4.9803   4.9803  4.98031  4.98031
- 4.98031  4.98031  4.98031  4.98031     4.9803   4.9803  4.98031  4.98031
- 4.98031  4.98031  4.98031  4.98031     4.9803   4.9803  4.9803   4.98031
- 4.98031  4.98031  4.98031  4.98031  …  4.9803   4.9803  4.9803   4.98031
+ 4.98239  4.98239  4.98239  4.98239  …  4.98239  4.98239  4.98239  4.98239
+ 4.98239  4.98239  4.98239  4.98239     4.98238  4.98238  4.98239  4.98239
+ 4.98239  4.98239  4.98239  4.98239     4.98238  4.98238  4.98239  4.98239
+ 4.98239  4.98239  4.98239  4.98239     4.98238  4.98238  4.98238  4.98239
+ 4.98239  4.98239  4.98239  4.98239     4.98238  4.98238  4.98238  4.98239
+ 4.98239  4.98239  4.98239  4.98239  …  4.98238  4.98238  4.98238  4.98239
+ 4.98239  4.98239  4.98239  4.98239     4.98238  4.98238  4.98238  4.98239
+ 4.98239  4.98239  4.98239  4.98239     4.98238  4.98238  4.98239  4.98239
+ 4.98239  4.98239  4.98239  4.98239     4.98238  4.98238  4.98239  4.98239
+ 4.98239  4.98239  4.98239  4.98239     4.98238  4.98239  4.98239  4.98239
+ 4.98239  4.98239  4.98239  4.98239  …  4.98239  4.98239  4.98239  4.98239
+ 4.98239  4.98239  4.98239  4.98239     4.98239  4.98239  4.98239  4.98239
+ 4.98239  4.98239  4.98239  4.98239     4.98239  4.98239  4.98239  4.98239
+ 4.98239  4.98239  4.98239  4.98239     4.98239  4.98239  4.98239  4.98239
+ 4.98239  4.98239  4.98239  4.98239     4.98239  4.98239  4.98239  4.98239
+ 4.98239  4.98239  4.98239  4.98239  …  4.98239  4.98239  4.98239  4.98239
 
 [:, :, 1, 23] =
- 0.767472  0.767447  0.767472  0.767545  …  0.767811  0.767661  0.767545
- 0.767565  0.767534  0.767565  0.767657     0.76801   0.767808  0.767657
- 0.767658  0.76762   0.767658  0.767773     0.768233  0.767965  0.767773
- 0.767737  0.767692  0.767737  0.767873     0.768448  0.768106  0.767872
- 0.767785  0.767736  0.767785  0.767935     0.768601  0.768199  0.767935
- 0.767793  0.767744  0.767793  0.767946  …  0.768626  0.768215  0.767946
- 0.76776   0.767713  0.76776   0.767902     0.768515  0.768149  0.767902
- 0.767692  0.767651  0.767692  0.767815     0.768321  0.768024  0.767815
- 0.767603  0.767569  0.767603  0.767704     0.768098  0.767871  0.767704
- 0.767508  0.767481  0.767508  0.767589     0.767889  0.767718  0.767589
- 0.767422  0.7674    0.767422  0.767486  …  0.767715  0.767587  0.767486
- 0.767356  0.767338  0.767356  0.767408     0.76759   0.767489  0.767408
- 0.767317  0.767301  0.767317  0.767363     0.76752   0.767433  0.767363
- 0.76731   0.767295  0.76731   0.767355     0.767507  0.767424  0.767355
- 0.767336  0.767319  0.767336  0.767385     0.767553  0.767461  0.767385
- 0.767392  0.767372  0.767392  0.76745   …  0.767656  0.767542  0.76745
+ 0.760912  0.760888  0.760912  0.760985  …  0.761252  0.761102  0.760985
+ 0.761005  0.760974  0.761005  0.761098     0.76145   0.761248  0.761098
+ 0.761099  0.761061  0.761099  0.761214     0.761674  0.761405  0.761213
+ 0.761177  0.761133  0.761177  0.761313     0.761889  0.761546  0.761313
+ 0.761226  0.761177  0.761226  0.761376     0.762041  0.76164   0.761376
+ 0.761234  0.761185  0.761234  0.761387  …  0.762066  0.761655  0.761387
+ 0.761201  0.761154  0.761201  0.761343     0.761956  0.76159   0.761343
+ 0.761133  0.761092  0.761133  0.761256     0.761762  0.761465  0.761256
+ 0.761044  0.76101   0.761044  0.761145     0.76154   0.761312  0.761145
+ 0.760949  0.760922  0.760949  0.76103      0.76133   0.761159  0.76103
+ 0.760863  0.760841  0.760863  0.760927  …  0.761156  0.761028  0.760927
+ 0.760797  0.760779  0.760797  0.760849     0.761031  0.76093   0.760849
+ 0.760758  0.760742  0.760758  0.760804     0.760961  0.760874  0.760804
+ 0.760751  0.760736  0.760751  0.760796     0.760948  0.760864  0.760796
+ 0.760777  0.76076   0.760777  0.760826     0.760994  0.760901  0.760826
+ 0.760833  0.760813  0.760833  0.760891  …  0.761097  0.760982  0.760891
 
 [:, :, 2, 23] =
- 5.01866  5.01866  5.01866  5.01866  …  5.01865  5.01865  5.01866  5.01866
- 5.01866  5.01866  5.01866  5.01866     5.01865  5.01865  5.01865  5.01866
- 5.01866  5.01866  5.01866  5.01865     5.01864  5.01865  5.01865  5.01865
- 5.01865  5.01866  5.01865  5.01865     5.01864  5.01865  5.01865  5.01865
- 5.01865  5.01865  5.01865  5.01865     5.01864  5.01864  5.01865  5.01865
- 5.01865  5.01865  5.01865  5.01865  …  5.01864  5.01864  5.01865  5.01865
- 5.01865  5.01866  5.01865  5.01865     5.01864  5.01864  5.01865  5.01865
- 5.01866  5.01866  5.01866  5.01865     5.01864  5.01865  5.01865  5.01865
- 5.01866  5.01866  5.01866  5.01866     5.01865  5.01865  5.01865  5.01866
- 5.01866  5.01866  5.01866  5.01866     5.01865  5.01865  5.01866  5.01866
- 5.01866  5.01866  5.01866  5.01866  …  5.01865  5.01866  5.01866  5.01866
- 5.01866  5.01866  5.01867  5.01866     5.01866  5.01866  5.01866  5.01866
- 5.01866  5.01866  5.01866  5.01866     5.01866  5.01866  5.01866  5.01866
- 5.01866  5.01866  5.01866  5.01866     5.01866  5.01866  5.01866  5.01866
- 5.01866  5.01866  5.01866  5.01866     5.01866  5.01866  5.01866  5.01866
- 5.01866  5.01866  5.01866  5.01866  …  5.01865  5.01866  5.01866  5.01866
+ 5.02647  5.02647  5.02647  5.02646  …  5.02646  5.02646  5.02646  5.02646
+ 5.02646  5.02646  5.02646  5.02646     5.02645  5.02646  5.02646  5.02646
+ 5.02646  5.02646  5.02646  5.02646     5.02645  5.02645  5.02646  5.02646
+ 5.02646  5.02646  5.02646  5.02646     5.02644  5.02645  5.02645  5.02646
+ 5.02646  5.02646  5.02646  5.02646     5.02644  5.02645  5.02645  5.02646
+ 5.02646  5.02646  5.02646  5.02645  …  5.02644  5.02645  5.02645  5.02646
+ 5.02646  5.02646  5.02646  5.02646     5.02644  5.02645  5.02645  5.02646
+ 5.02646  5.02646  5.02646  5.02646     5.02644  5.02645  5.02645  5.02646
+ 5.02646  5.02646  5.02646  5.02646     5.02645  5.02645  5.02646  5.02646
+ 5.02646  5.02646  5.02646  5.02646     5.02645  5.02646  5.02646  5.02646
+ 5.02647  5.02647  5.02647  5.02646  …  5.02646  5.02646  5.02646  5.02646
+ 5.02647  5.02647  5.02647  5.02647     5.02646  5.02646  5.02646  5.02647
+ 5.02647  5.02647  5.02647  5.02647     5.02646  5.02646  5.02647  5.02647
+ 5.02647  5.02647  5.02647  5.02647     5.02646  5.02646  5.02647  5.02647
+ 5.02647  5.02647  5.02647  5.02647     5.02646  5.02646  5.02646  5.02647
+ 5.02647  5.02647  5.02647  5.02647  …  5.02646  5.02646  5.02646  5.02647
 
 [:, :, 1, 24] =
- 2.05731  2.05728  2.05731  2.05738  …  2.05783  2.05766  2.0575   2.05738
- 2.0574   2.05737  2.0574   2.0575      2.05811  2.05786  2.05765  2.0575
- 2.0575   2.05746  2.0575   2.05762     2.05844  2.05809  2.05782  2.05762
- 2.05758  2.05754  2.05758  2.05772     2.05879  2.05831  2.05796  2.05772
- 2.05763  2.05758  2.05763  2.05779     2.05907  2.05847  2.05806  2.05779
- 2.05764  2.05759  2.05764  2.0578   …  2.05911  2.05849  2.05807  2.0578
- 2.05761  2.05756  2.05761  2.05775     2.0589   2.05838  2.05801  2.05775
- 2.05754  2.05749  2.05754  2.05766     2.05858  2.05818  2.05788  2.05766
- 2.05744  2.05741  2.05744  2.05755     2.05824  2.05795  2.05772  2.05755
- 2.05734  2.05732  2.05734  2.05743     2.05794  2.05774  2.05756  2.05743
- 2.05725  2.05723  2.05725  2.05732  …  2.0577   2.05756  2.05743  2.05732
- 2.05718  2.05717  2.05718  2.05724     2.05754  2.05743  2.05732  2.05724
- 2.05714  2.05713  2.05714  2.05719     2.05745  2.05736  2.05727  2.05719
- 2.05714  2.05712  2.05714  2.05718     2.05743  2.05734  2.05726  2.05718
- 2.05716  2.05715  2.05716  2.05721     2.05749  2.05739  2.05729  2.05722
- 2.05722  2.0572   2.05722  2.05728  …  2.05763  2.0575   2.05738  2.05728
+ 1.99858  1.99855  1.99858  1.99865  …  1.9991   1.99893  1.99877  1.99865
+ 1.99867  1.99864  1.99867  1.99877     1.99938  1.99913  1.99892  1.99877
+ 1.99877  1.99873  1.99877  1.99889     1.99971  1.99936  1.99909  1.99889
+ 1.99885  1.99881  1.99885  1.99899     2.00006  1.99958  1.99923  1.99899
+ 1.9989   1.99885  1.9989   1.99906     2.00034  1.99974  1.99933  1.99906
+ 1.99891  1.99886  1.99891  1.99907  …  2.00038  1.99976  1.99934  1.99907
+ 1.99888  1.99883  1.99888  1.99902     2.00017  1.99965  1.99928  1.99902
+ 1.99881  1.99876  1.99881  1.99893     1.99985  1.99945  1.99915  1.99893
+ 1.99871  1.99868  1.99871  1.99882     1.99951  1.99922  1.99899  1.99882
+ 1.99861  1.99859  1.99861  1.9987      1.99921  1.99901  1.99883  1.9987
+ 1.99852  1.9985   1.99852  1.99859  …  1.99897  1.99883  1.9987   1.99859
+ 1.99846  1.99844  1.99846  1.99851     1.99881  1.9987   1.99859  1.99851
+ 1.99841  1.9984   1.99841  1.99846     1.99872  1.99863  1.99854  1.99846
+ 1.99841  1.99839  1.99841  1.99845     1.99871  1.99861  1.99853  1.99845
+ 1.99843  1.99842  1.99843  1.99849     1.99876  1.99866  1.99856  1.99849
+ 1.99849  1.99847  1.99849  1.99855  …  1.9989   1.99877  1.99865  1.99855
 
 [:, :, 2, 24] =
- 3.71398  3.71398  3.71398  3.71398  …  3.71396  3.71396  3.71397  3.71398
- 3.71398  3.71398  3.71398  3.71397     3.71394  3.71395  3.71396  3.71397
- 3.71397  3.71397  3.71397  3.71396     3.71393  3.71394  3.71396  3.71397
- 3.71397  3.71397  3.71397  3.71396     3.71392  3.71394  3.71395  3.71396
- 3.71396  3.71397  3.71396  3.71396     3.71392  3.71393  3.71395  3.71396
- 3.71396  3.71397  3.71396  3.71396  …  3.71391  3.71393  3.71394  3.71396
- 3.71396  3.71397  3.71397  3.71396     3.71392  3.71393  3.71395  3.71396
- 3.71397  3.71397  3.71397  3.71396     3.71393  3.71394  3.71395  3.71396
- 3.71397  3.71398  3.71397  3.71397     3.71394  3.71395  3.71396  3.71397
- 3.71398  3.71398  3.71398  3.71398     3.71395  3.71396  3.71397  3.71398
- 3.71399  3.71399  3.71399  3.71398  …  3.71396  3.71397  3.71398  3.71398
- 3.71399  3.71399  3.71399  3.71399     3.71397  3.71397  3.71398  3.71399
- 3.71399  3.71399  3.71399  3.71399     3.71397  3.71398  3.71399  3.71399
- 3.71399  3.714    3.71399  3.71399     3.71397  3.71398  3.71399  3.71399
- 3.71399  3.71399  3.71399  3.71399     3.71397  3.71398  3.71398  3.71399
- 3.71399  3.71399  3.71399  3.71398  …  3.71396  3.71397  3.71398  3.71398</code></pre><h2 id="Visualizing-Mean-Concentration-Over-Time"><a class="docs-heading-anchor" href="#Visualizing-Mean-Concentration-Over-Time">Visualizing Mean Concentration Over Time</a><a id="Visualizing-Mean-Concentration-Over-Time-1"></a><a class="docs-heading-anchor-permalink" href="#Visualizing-Mean-Concentration-Over-Time" title="Permalink"></a></h2><p>We can now use this code for training our UDE, and generating time-series plots of the concentrations of species of U and V using the code:</p><pre><code class="language-julia hljs">import Plots, Statistics
+ 3.78431  3.78431  3.78431  3.7843   …  3.78428  3.78429  3.7843   3.7843
+ 3.7843   3.7843   3.7843   3.7843      3.78427  3.78428  3.78429  3.7843
+ 3.7843   3.7843   3.7843   3.78429     3.78426  3.78427  3.78428  3.78429
+ 3.78429  3.78429  3.78429  3.78428     3.78425  3.78426  3.78427  3.78428
+ 3.78429  3.78429  3.78429  3.78428     3.78424  3.78426  3.78427  3.78428
+ 3.78429  3.78429  3.78429  3.78428  …  3.78424  3.78426  3.78427  3.78428
+ 3.78429  3.78429  3.78429  3.78428     3.78424  3.78426  3.78427  3.78428
+ 3.78429  3.78429  3.78429  3.78429     3.78425  3.78427  3.78428  3.78429
+ 3.7843   3.7843   3.7843   3.78429     3.78426  3.78427  3.78429  3.78429
+ 3.78431  3.78431  3.7843   3.7843      3.78427  3.78428  3.78429  3.7843
+ 3.78431  3.78431  3.78431  3.78431  …  3.78429  3.78429  3.7843   3.78431
+ 3.78432  3.78432  3.78432  3.78431     3.78429  3.7843   3.78431  3.78431
+ 3.78432  3.78432  3.78432  3.78432     3.7843   3.7843   3.78431  3.78432
+ 3.78432  3.78432  3.78432  3.78432     3.7843   3.7843   3.78431  3.78432
+ 3.78432  3.78432  3.78432  3.78431     3.7843   3.7843   3.78431  3.78431
+ 3.78431  3.78431  3.78431  3.78431  …  3.78429  3.7843   3.7843   3.78431</code></pre><h2 id="Visualizing-Mean-Concentration-Over-Time"><a class="docs-heading-anchor" href="#Visualizing-Mean-Concentration-Over-Time">Visualizing Mean Concentration Over Time</a><a id="Visualizing-Mean-Concentration-Over-Time-1"></a><a class="docs-heading-anchor-permalink" href="#Visualizing-Mean-Concentration-Over-Time" title="Permalink"></a></h2><p>We can now use this code for training our UDE, and generating time-series plots of the concentrations of species of U and V using the code:</p><pre><code class="language-julia hljs">import Plots, Statistics
 
 # Compute average concentration at each timestep
 avg_U = [Statistics.mean(snapshot[:, :, 1]) for snapshot in sol_truth.u]
@@ -276,13 +276,13 @@ avg_V = [Statistics.mean(snapshot[:, :, 2]) for snapshot in sol_truth.u]
 Plots.plot(
     sol_truth.t, avg_U, label = &quot;Mean U&quot;, lw = 2, xlabel = &quot;Time&quot;, ylabel = &quot;Concentration&quot;,
     title = &quot;Mean Concentration of U and V Over Time&quot;)
-Plots.plot!(sol_truth.t, avg_V, label = &quot;Mean V&quot;, lw = 2, linestyle = :dash)</code></pre><img src="e1ab35e7.svg" alt="Example block output"/><p>With the ground truth data generated and visualized, we are now ready to construct a Universal Differential Equation (UDE) by replacing the nonlinear term  <span>$U^2V$</span> with a neural network. The next section outlines how we define this hybrid model and train it to recover the reaction dynamics from data.</p><h2 id="Universal-Differential-Equation-(UDE)-Formulation"><a class="docs-heading-anchor" href="#Universal-Differential-Equation-(UDE)-Formulation">Universal Differential Equation (UDE) Formulation</a><a id="Universal-Differential-Equation-(UDE)-Formulation-1"></a><a class="docs-heading-anchor-permalink" href="#Universal-Differential-Equation-(UDE)-Formulation" title="Permalink"></a></h2><p>In the original Brusselator model, the nonlinear reaction term ( U^2V ) governs key dynamic behavior. In our UDE approach, we replace this known term with a trainable neural network ( \mathcal{N}_\theta(U, V) ), where ( \theta ) are the learnable parameters.</p><p>The resulting system becomes:</p><p>$</p><p>\frac{\partial U}{\partial t} = 1 + \mathcal{N}_\theta(U, V) - 4.4U + \alpha \nabla^2 U + f(x, y, t) $</p><p>$</p><p>\frac{\partial V}{\partial t} = 3.4U - \mathcal{N}_\theta(U, V) + \alpha \nabla^2 V $</p><p>Here, <span>$\mathcal{N}_\theta(U, V)$</span> is trained to approximate the true interaction term <span>$U^2V$</span> using simulation data. This hybrid formulation allows us to recover unknown or partially known physical processes while preserving the known structural components of the PDE.</p><p>First, we have to define and configure the neural network that has to be used for the training. The implementation for that is as follows:</p><pre><code class="language-julia hljs">import Lux, Random, Optimization as OPT, OptimizationOptimJL as OOJ,
-       SciMLSensitivity as SMS, Zygote
+Plots.plot!(sol_truth.t, avg_V, label = &quot;Mean V&quot;, lw = 2, linestyle = :dash)</code></pre><img src="c01bc888.svg" alt="Example block output"/><p>With the ground truth data generated and visualized, we are now ready to construct a Universal Differential Equation (UDE) by replacing the nonlinear term  <span>$U^2V$</span> with a neural network. The next section outlines how we define this hybrid model and train it to recover the reaction dynamics from data.</p><h2 id="Universal-Differential-Equation-(UDE)-Formulation"><a class="docs-heading-anchor" href="#Universal-Differential-Equation-(UDE)-Formulation">Universal Differential Equation (UDE) Formulation</a><a id="Universal-Differential-Equation-(UDE)-Formulation-1"></a><a class="docs-heading-anchor-permalink" href="#Universal-Differential-Equation-(UDE)-Formulation" title="Permalink"></a></h2><p>In the original Brusselator model, the nonlinear reaction term ( U^2V ) governs key dynamic behavior. In our UDE approach, we replace this known term with a trainable neural network ( \mathcal{N}_\theta(U, V) ), where ( \theta ) are the learnable parameters.</p><p>The resulting system becomes:</p><p>$</p><p>\frac{\partial U}{\partial t} = 1 + \mathcal{N}_\theta(U, V) - 4.4U + \alpha \nabla^2 U + f(x, y, t) $</p><p>$</p><p>\frac{\partial V}{\partial t} = 3.4U - \mathcal{N}_\theta(U, V) + \alpha \nabla^2 V $</p><p>Here, <span>$\mathcal{N}_\theta(U, V)$</span> is trained to approximate the true interaction term <span>$U^2V$</span> using simulation data. This hybrid formulation allows us to recover unknown or partially known physical processes while preserving the known structural components of the PDE.</p><p>First, we have to define and configure the neural network that has to be used for the training. The implementation for that is as follows:</p><pre><code class="language-julia hljs">import Lux, Random, Optimization as OPT, OptimizationOptimJL as OOJ,
+       SciMLSensitivity as SMS, Enzyme
 
 model = Lux.Chain(Lux.Dense(2 =&gt; 16, tanh), Lux.Dense(16 =&gt; 1))
 rng = Random.default_rng()
 ps_init, st = Lux.setup(rng, model)
-ps_init = CA.ComponentArray(ps_init)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">ComponentVector{Float32}(layer_1 = (weight = Float32[0.7844586 0.28713766; -0.10121541 1.3303659; … ; 0.67181444 1.6507616; 1.7135277 1.8463676], bias = Float32[0.22578868, 0.6585373, 0.5304926, 0.64407915, -0.33226636, -0.45223114, 0.14664431, 0.6608395, 0.6140403, -0.32018152, 0.46405467, 0.22374338, -0.47377896, 0.06671914, -0.22232008, -0.108771995]), layer_2 = (weight = Float32[0.27195278 -0.12635286 … -0.26807344 -0.22776319], bias = Float32[-0.05412224]))</code></pre><p>We use a simple fully connected neural network with one hidden layer of 16 tanh-activated units to approximate the nonlinear interaction term.</p><p>To ensure consistency between the ground truth simulation and the learned Universal Differential Equation (UDE) model, we preserve the same spatial discretization scheme used in the original ODEProblem. This includes:</p><ul><li>the finite difference Laplacian,</li><li>periodic boundary conditions, and</li><li>the external forcing function.</li></ul><p>The only change lies in the replacement of the known nonlinear term <span>$U^2V$</span> with a neural network approximation <span>$\mathcal{N}_\theta(U, V)$</span>. This design enables the UDE to learn complex or unknown dynamics from data while maintaining the underlying physical structure of the system.</p><p>The function below implements this hybrid formulation:</p><pre><code class="language-julia hljs">function pde_ude!(du, u, ps_nn, t)
+ps_init = CA.ComponentArray(ps_init)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">ComponentVector{Float32}(layer_1 = (weight = Float32[-0.9297896 -0.330078; -0.4660426 -1.2609624; … ; 1.1101261 -1.2739044; 0.20825942 -1.7068344], bias = Float32[-0.66535276, -0.44506863, -0.0682124, 0.16043805, 0.5305544, -0.5298738, 0.4400812, -0.46704727, -0.37520137, 0.058762908, 0.35885006, -0.101462044, 0.3872628, -0.66570204, -0.23762469, 0.64600825]), layer_2 = (weight = Float32[-0.16757435 -0.12054379 … 0.3464311 -0.18309075], bias = Float32[0.024602622]))</code></pre><p>We use a simple fully connected neural network with one hidden layer of 16 tanh-activated units to approximate the nonlinear interaction term.</p><p>To ensure consistency between the ground truth simulation and the learned Universal Differential Equation (UDE) model, we preserve the same spatial discretization scheme used in the original ODEProblem. This includes:</p><ul><li>the finite difference Laplacian,</li><li>periodic boundary conditions, and</li><li>the external forcing function.</li></ul><p>The only change lies in the replacement of the known nonlinear term <span>$U^2V$</span> with a neural network approximation <span>$\mathcal{N}_\theta(U, V)$</span>. This design enables the UDE to learn complex or unknown dynamics from data while maintaining the underlying physical structure of the system.</p><p>The function below implements this hybrid formulation:</p><pre><code class="language-julia hljs">function pde_ude!(du, u, ps_nn, t)
     αdx = alpha / dx^2
     for I in CartesianIndices((N_GRID, N_GRID))
         i, j = Tuple(I)
@@ -336,7 +336,7 @@ u0: 16×16×2 Array{Float32, 3}:
  1.728     1.728     1.728     1.728        1.728     1.728     1.728
  1.0606    1.0606    1.0606    1.0606       1.0606    1.0606    1.0606
  0.419066  0.419066  0.419066  0.419066     0.419066  0.419066  0.419066
- 0.0       0.0       0.0       0.0       …  0.0       0.0       0.0</code></pre><h2 id="Loss-Function-and-Optimization"><a class="docs-heading-anchor" href="#Loss-Function-and-Optimization">Loss Function and Optimization</a><a id="Loss-Function-and-Optimization-1"></a><a class="docs-heading-anchor-permalink" href="#Loss-Function-and-Optimization" title="Permalink"></a></h2><p>To train the neural network <span>$\mathcal{N}_\theta(U, V)$</span> embedded in the UDE, we define a loss function that measures how closely the solution of the UDE matches the ground truth data generated earlier.</p><p>The loss is computed as the sum of squared errors between the predicted solution from the UDE and the true solution at each saved time point. If the solver fails (e.g., due to numerical instability or incorrect parameters), we return an infinite loss to discard that configuration during optimization. We use <code>FBDF()</code> as the solver due to the stiff nature of the brusselators euqation. Other solvers like <code>KenCarp47()</code> could also be used.</p><p>To efficiently compute gradients of the loss with respect to the neural network parameters, we use an adjoint sensitivity method (<code>GaussAdjoint</code>), which performs high-accuracy quadrature-based integration of the adjoint equations. This approach enables scalable and memory-efficient training for stiff PDEs by avoiding full trajectory storage while maintaining accurate gradient estimates.</p><p>The loss function and initial evaluation are implemented as follows:</p><pre><code class="language-julia hljs">println(&quot;[Loss] Defining loss function...&quot;)
+ 0.0       0.0       0.0       0.0       …  0.0       0.0       0.0</code></pre><h2 id="Loss-Function-and-Optimization"><a class="docs-heading-anchor" href="#Loss-Function-and-Optimization">Loss Function and Optimization</a><a id="Loss-Function-and-Optimization-1"></a><a class="docs-heading-anchor-permalink" href="#Loss-Function-and-Optimization" title="Permalink"></a></h2><p>To train the neural network <span>$\mathcal{N}_\theta(U, V)$</span> embedded in the UDE, we define a loss function that measures how closely the solution of the UDE matches the ground truth data generated earlier.</p><p>The loss is computed as the sum of squared errors between the predicted solution from the UDE and the true solution at each saved time point. If the solver fails (e.g., due to numerical instability or incorrect parameters), we return an infinite loss to discard that configuration during optimization. We use <code>FBDF()</code> as the solver due to the stiff nature of the brusselator equations. Other solvers like <code>KenCarp47()</code> could also be used.</p><p>To efficiently compute gradients of the loss with respect to the neural network parameters, we use an adjoint sensitivity method (<code>GaussAdjoint</code>), which performs high-accuracy quadrature-based integration of the adjoint equations. This approach enables scalable and memory-efficient training for stiff PDEs by avoiding full trajectory storage while maintaining accurate gradient estimates.</p><p>The loss function and initial evaluation are implemented as follows:</p><pre><code class="language-julia hljs">println(&quot;[Loss] Defining loss function...&quot;)
 function loss_fn(ps, _)
     prob = ODE.remake(prob_ude_template, p = ps)
     sol = ODE.solve(prob, ODE.FBDF(), saveat = t_points)
@@ -347,9 +347,10 @@ function loss_fn(ps, _)
     pred = Array(sol)
     lval = sum(abs2, pred .- u_true) / length(u_true)
     return lval
-end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">loss_fn (generic function with 1 method)</code></pre><p>Once the loss function is defined, we use the ADAM optimizer to train the neural network. The optimization problem is defined using SciML&#39;s <code>Optimization.jl</code> tools, and gradients are computed via automatic differentiation using <code>AutoZygote()</code> from <code>SciMLSensitivity</code>:</p><pre><code class="language-julia hljs">println(&quot;[Training] Starting optimization...&quot;)
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">loss_fn (generic function with 1 method)</code></pre><p>Once the loss function is defined, we use the ADAM optimizer to train the neural network. The optimization problem is defined using SciML&#39;s <code>Optimization.jl</code> tools, and gradients are computed via automatic differentiation using Enzyme through the <code>SciMLSensitivity</code> adjoint chain:</p><pre><code class="language-julia hljs">println(&quot;[Training] Starting optimization...&quot;)
 import OptimizationOptimisers as OPO
-optf = OPT.OptimizationFunction(loss_fn, SMS.AutoZygote())
+adtype = OPT.AutoEnzyme(; mode = Enzyme.set_runtime_activity(Enzyme.Reverse))
+optf = OPT.OptimizationFunction(loss_fn, adtype)
 optprob = OPT.OptimizationProblem(optf, ps_init)
 loss_history = Float32[]
 
@@ -357,8 +358,8 @@ callback = (ps, l) -&gt; begin
     push!(loss_history, l)
     println(&quot;Epoch $(length(loss_history)): Loss = $l&quot;)
     false
-end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">#5 (generic function with 1 method)</code></pre><p>Finally to run everything:</p><pre><code class="language-julia hljs">res = OPT.solve(optprob, OPO.Optimisers.Adam(0.01); callback, maxiters = 100)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">retcode: Default
-u: ComponentVector{Float32}(layer_1 = (weight = Float32[0.851521 0.40271264; -0.18184465 1.2371196; … ; 0.76992846 1.7372143; 1.803976 1.9125996], bias = Float32[0.31588706, 0.5759902, -0.16370854, 0.6988018, 0.045957666, -0.8558412, 0.17055859, 0.8166989, 0.8488429, -0.18668133, 0.5467505, 0.94184846, -0.47096202, -0.70225143, -0.130481, -0.036422204]), layer_2 = (weight = Float32[0.38853326 -0.0099362 … -0.1518656 -0.11158605], bias = Float32[0.062053625]))</code></pre><pre><code class="language-julia hljs">res.objective</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">1.0263366f0</code></pre><pre><code class="language-julia hljs">println(&quot;[Plot] Final U/V comparison plots...&quot;)
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">#8 (generic function with 1 method)</code></pre><p>Finally to run everything:</p><pre><code class="language-julia hljs">res = OPT.solve(optprob, OPO.Optimisers.Adam(0.01); callback, maxiters = 100)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">retcode: Default
+u: ComponentVector{Float32}(layer_1 = (weight = Float32[-1.0799956 -0.49997535; -0.16494772 -1.0382866; … ; 1.0803406 -1.3023952; 0.49761078 -1.3706009], bias = Float32[-0.8264514, -0.18426786, 0.3049208, 0.18158196, 0.541413, -0.3061867, 0.43891764, -0.421165, -0.11792359, 0.22212109, 0.5219391, -0.032985218, 0.69018346, -1.5229124, -0.2700561, 0.9686687]), layer_2 = (weight = Float32[-0.35773006 -0.31056073 … 0.15430658 -0.3731453], bias = Float32[0.2146099]))</code></pre><pre><code class="language-julia hljs">res.objective</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">1.025909f0</code></pre><pre><code class="language-julia hljs">println(&quot;[Plot] Final U/V comparison plots...&quot;)
 center = N_GRID ÷ 2
 sol_final = ODE.solve(ODE.remake(prob_ude_template, p = res.u), ODE.FBDF(), saveat = t_points)
 pred = Array(sol_final)
@@ -371,4 +372,4 @@ p2 = Plots.plot(t_points, u_true[center, center, 2, :], lw = 2, label = &quot;V 
 Plots.plot!(p2, t_points, pred[center, center, 2, :], lw = 2, ls = :dash, label = &quot;V Pred&quot;)
 Plots.title!(p2, &quot;Center V Concentration Over Time&quot;)
 
-Plots.plot(p1, p2, layout = (1, 2), size = (900, 400))</code></pre><img src="0e9814fb.svg" alt="Example block output"/><h2 id="Results-and-Conclusion"><a class="docs-heading-anchor" href="#Results-and-Conclusion">Results and Conclusion</a><a id="Results-and-Conclusion-1"></a><a class="docs-heading-anchor-permalink" href="#Results-and-Conclusion" title="Permalink"></a></h2><p>After training the Universal Differential Equation (UDE), we compared the predicted dynamics to the ground truth for both chemical species.</p><p>The low training loss shows us that the neural network in the UDE was able to understand the underlying dynamics, and it was able to learn the <span>$U^2V$</span> term in the partial differential equation.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../pde_constrained/">« Partial Differential Equation (PDE) Constrained Optimization</a><a class="docs-footer-nextpage" href="../../hybrid_jump/hybrid_diffeq/">Training Neural Networks in Hybrid Differential Equations »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.17.0 on <span class="colophon-date" title="Friday 13 March 2026 17:30">Friday 13 March 2026</span>. Using Julia version 1.10.11.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+Plots.plot(p1, p2, layout = (1, 2), size = (900, 400))</code></pre><img src="22bfe1aa.svg" alt="Example block output"/><h2 id="Results-and-Conclusion"><a class="docs-heading-anchor" href="#Results-and-Conclusion">Results and Conclusion</a><a id="Results-and-Conclusion-1"></a><a class="docs-heading-anchor-permalink" href="#Results-and-Conclusion" title="Permalink"></a></h2><p>After training the Universal Differential Equation (UDE), we compared the predicted dynamics to the ground truth for both chemical species.</p><p>The low training loss shows us that the neural network in the UDE was able to understand the underlying dynamics, and it was able to learn the <span>$U^2V$</span> term in the partial differential equation.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../pde_constrained/">« Partial Differential Equation (PDE) Constrained Optimization</a><a class="docs-footer-nextpage" href="../../hybrid_jump/hybrid_diffeq/">Training Neural Networks in Hybrid Differential Equations »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Sunday 29 November 2026 19:15">Sunday 29 November 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
