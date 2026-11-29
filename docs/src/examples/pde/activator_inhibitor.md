@@ -194,7 +194,7 @@ du = D1 (A_y u + u A_x) + \mathcal{N}_\theta(u,v)
 dv = D2 (A_y v + v A_x) + a u^2 - \beta v
 ```
 
-The first step is to define the neural network structure.
+The first step is to define the neural network structure. Its final `tanh` limits the modeled reaction to `[-1, 1]`. This network is suitable for illustrating training, while recovering larger reaction values would require a different output layer or explicit scaling.
 
 ```@example activator_inhibitor
 using Lux
@@ -398,7 +398,7 @@ using SciMLSensitivity
 data_u = mean_activator.(solution_true.u)
 ```
 
-Finally, we create the optimization problem and take three Adam iterations. The callback records losses for this run.
+Finally, we create the optimization problem and take three Adam iterations. The callback records losses for this run. We evaluate the loss at the initial and returned parameters to see how the fit changed.
 
 ```@example activator_inhibitor
 using Optimization, OptimizationOptimisers, Zygote
@@ -411,13 +411,15 @@ optprob = OptimizationProblem(optf, ps)
 loss_hist = Float64[]
 
 # Solve using Adam
-@assert isfinite(loss_fn(ps)) # hide
+initial_loss = loss_fn(ps)
+@assert isfinite(initial_loss) # hide
 res = solve(
     optprob, Optimisers.Adam(0.003);
     maxiters = 3, save_best = false, callback = training_callback(loss_hist)
 )
-@assert isfinite(res.objective) && !isempty(loss_hist) && all(isfinite, loss_hist) && res.u != ps # hide
-res.objective
+trained_loss = loss_fn(res.u)
+@assert isfinite(trained_loss) && !isempty(loss_hist) && all(isfinite, loss_hist) && res.u != ps # hide
+(; initial_loss, trained_loss)
 ```
 
 ## Results and conclusion
