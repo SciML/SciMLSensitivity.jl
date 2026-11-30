@@ -52,6 +52,14 @@ mutable struct GaussCheckpointSolution{S, I, T, T2}
     tstops::T2 # for callbacks
 end
 
+function solve_gauss_checkpoint(prob, alg; kwargs...)
+    return solve(
+        prob, alg; kwargs..., dense = true, save_everystep = true,
+        save_start = true, save_end = true, saveat = (), save_on = true,
+        save_idxs = nothing, wrap = Val(false)
+    )
+end
+
 function ODEGaussAdjointSensitivityFunction(
         g, sensealg, gaussint, discrete, sol, dgdu, dgdp,
         f, alg,
@@ -68,9 +76,9 @@ function ODEGaussAdjointSensitivityFunction(
         cursor = lastindex(intervals)
         interval = intervals[cursor]
         if tstops === nothing
-            cpsol = solve(
+            cpsol = solve_gauss_checkpoint(
                 remake(sol.prob, tspan = interval, u0 = sol(interval[1])),
-                sol.alg; dense = true, wrap = Val(false), tols...
+                sol.alg; tols...
             )
             gaussint.sol = cpsol
         else
@@ -83,18 +91,17 @@ function ODEGaussAdjointSensitivityFunction(
                 #cpsol = solve(remake(sol.prob; tspan = interval, u0 = sol(interval[1])),
                 #    tstops, p = _p, sol.alg; tols...)
 
-                cpsol = solve(
+                cpsol = solve_gauss_checkpoint(
                     remake(sol.prob, tspan = interval, u0 = sol(interval[1])),
-                    dense = true,
-                    p = _p, sol.alg; wrap = Val(false), tols...
+                    sol.alg; p = _p, tols...
                 )
                 gaussint.sol = cpsol
             else
                 #cpsol = solve(remake(sol.prob; tspan = interval, u0 = sol(interval[1])),
                 #    tstops, sol.alg; tols...)
-                cpsol = solve(
+                cpsol = solve_gauss_checkpoint(
                     remake(sol.prob, tspan = interval, u0 = sol(interval[1])),
-                    sol.alg; dense = true, wrap = Val(false), tols...
+                    sol.alg; tols...
                 )
                 gaussint.sol = cpsol
             end
@@ -194,9 +201,8 @@ function split_states(du, u, t, S::ODEGaussAdjointSensitivityFunction; update = 
                 end
                 if checkpoint_sol.tstops === nothing
                     prob′ = remake(prob, tspan = intervals[cursor′], u0 = y)
-                    cpsol′ = solve(
-                        prob′, sol.alg;
-                        stepkw..., wrap = Val(false), checkpoint_sol.tols...
+                    cpsol′ = solve_gauss_checkpoint(
+                        prob′, sol.alg; stepkw..., checkpoint_sol.tols...
                     )
                 else
                     if maximum(interval[1] .< checkpoint_sol.tstops .< interval[2])
@@ -206,17 +212,15 @@ function split_states(du, u, t, S::ODEGaussAdjointSensitivityFunction; update = 
                             parameter_values(prob)
                         )
                         prob′ = remake(prob, tspan = intervals[cursor′], u0 = y, p = _p)
-                        cpsol′ = solve(
+                        cpsol′ = solve_gauss_checkpoint(
                             prob′, sol.alg; stepkw...,
-                            tstops = checkpoint_sol.tstops,
-                            wrap = Val(false), checkpoint_sol.tols...
+                            tstops = checkpoint_sol.tstops, checkpoint_sol.tols...
                         )
                     else
                         prob′ = remake(prob, tspan = intervals[cursor′], u0 = y)
-                        cpsol′ = solve(
+                        cpsol′ = solve_gauss_checkpoint(
                             prob′, sol.alg; stepkw...,
-                            tstops = checkpoint_sol.tstops,
-                            wrap = Val(false), checkpoint_sol.tols...
+                            tstops = checkpoint_sol.tstops, checkpoint_sol.tols...
                         )
                     end
                 end
@@ -255,8 +259,8 @@ function Gaussupdate_checkpoint_sol!(S::ODEGaussAdjointSensitivityFunction, t)
         end
         if checkpoint_sol.tstops === nothing
             prob′ = remake(prob, tspan = intervals[cursor′], u0 = y₀)
-            cpsol′ = solve(
-                prob′, sol.alg; stepkw..., wrap = Val(false), checkpoint_sol.tols...,
+            cpsol′ = solve_gauss_checkpoint(
+                prob′, sol.alg; stepkw..., checkpoint_sol.tols...,
             )
         else
             if maximum(interval[1] .< checkpoint_sol.tstops .< interval[2])
@@ -266,15 +270,15 @@ function Gaussupdate_checkpoint_sol!(S::ODEGaussAdjointSensitivityFunction, t)
                     parameter_values(prob)
                 )
                 prob′ = remake(prob, tspan = intervals[cursor′], u0 = y₀, p = _p)
-                cpsol′ = solve(
+                cpsol′ = solve_gauss_checkpoint(
                     prob′, sol.alg; stepkw...,
-                    tstops = checkpoint_sol.tstops, wrap = Val(false), checkpoint_sol.tols...,
+                    tstops = checkpoint_sol.tstops, checkpoint_sol.tols...,
                 )
             else
                 prob′ = remake(prob, tspan = intervals[cursor′], u0 = y₀)
-                cpsol′ = solve(
+                cpsol′ = solve_gauss_checkpoint(
                     prob′, sol.alg; stepkw...,
-                    tstops = checkpoint_sol.tstops, wrap = Val(false), checkpoint_sol.tols...
+                    tstops = checkpoint_sol.tstops, checkpoint_sol.tols...
                 )
             end
         end
