@@ -56,8 +56,16 @@ function solve_gauss_checkpoint(prob, alg; kwargs...)
     return solve(
         prob, alg; kwargs..., dense = true, save_everystep = true,
         save_start = true, save_end = true, saveat = (), save_on = true,
-        save_idxs = nothing, wrap = Val(false)
+        save_idxs = nothing, calck = true, wrap = Val(false)
     )
+end
+
+function gauss_replay_stepkw(prob, alg, cpsol)
+    ts = current_time(cpsol)
+    adaptive = get(prob.kwargs, :adaptive, SciMLBase.isadaptive(alg))
+    # Fixed-step replays keep the problem's `dt`: the last saved gap can be a step
+    # clipped to the interval end.
+    return adaptive && length(ts) > 1 ? (; dt = abs(ts[end] - ts[end - 1])) : (;)
 end
 
 function ODEGaussAdjointSensitivityFunction(
@@ -187,13 +195,7 @@ function split_states(du, u, t, S::ODEGaussAdjointSensitivityFunction; update = 
             if !(interval[1] <= SciMLBase.value(t) <= interval[2])
                 cursor′ = Gaussfindcursor(intervals, t)
                 interval = intervals[cursor′]
-                cpsol_t = current_time(checkpoint_sol.cpsol)
-                # A one-point checkpoint has no previous step to copy.
-                stepkw = if length(cpsol_t) > 1
-                    (; dt = abs(cpsol_t[end] - cpsol_t[end - 1]))
-                else
-                    (;)
-                end
+                stepkw = gauss_replay_stepkw(prob, sol.alg, checkpoint_sol.cpsol)
                 if t isa ForwardDiff.Dual && eltype(S.y) <: AbstractFloat
                     y = sol(interval[1])
                 else
@@ -249,14 +251,8 @@ function Gaussupdate_checkpoint_sol!(S::ODEGaussAdjointSensitivityFunction, t)
     if !(interval[1] <= SciMLBase.value(t) <= interval[2])
         cursor′ = Gaussfindcursor(intervals, t)
         interval = intervals[cursor′]
-        cpsol_t = current_time(checkpoint_sol.cpsol)
         y₀ = sol(interval[1])
-        # A one-point checkpoint has no previous step to copy.
-        stepkw = if length(cpsol_t) > 1
-            (; dt = abs(cpsol_t[end] - cpsol_t[end - 1]))
-        else
-            (;)
-        end
+        stepkw = gauss_replay_stepkw(prob, sol.alg, checkpoint_sol.cpsol)
         if checkpoint_sol.tstops === nothing
             prob′ = remake(prob, tspan = intervals[cursor′], u0 = y₀)
             cpsol′ = solve_gauss_checkpoint(
