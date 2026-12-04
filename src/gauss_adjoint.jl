@@ -44,52 +44,27 @@ struct ODEGaussAdjointSensitivityFunction{
     integrating_cb::ICB
 end
 
-mutable struct GaussCheckpointSolution{S, I, T, T2, DT}
+mutable struct GaussCheckpointSolution{S, I, T, T2}
     cpsol::S # solution in a checkpoint interval
     intervals::I # checkpoint intervals
     cursor::Int # sol.prob.tspan = intervals[cursor]
     tols::T
     tstops::T2 # for callbacks
-    fixed_dt::DT
 end
 
 function solve_gauss_checkpoint(prob, alg; kwargs...)
-    stagekw = get(prob.kwargs, :calck, nothing) === false ? (; calck = true) : (;)
-    cpsol = solve(
-        prob, alg; kwargs..., stagekw..., dense = true, save_everystep = true,
+    return solve(
+        prob, alg; kwargs..., dense = true, save_everystep = true,
         save_start = true, save_end = true, saveat = (), save_on = true,
         save_idxs = nothing, wrap = Val(false)
     )
+end
+
+# The largest gap, since the final step can be clipped to the interval end.
+function gauss_replay_stepkw(cpsol)
     ts = current_time(cpsol)
-    if !SciMLBase.successful_retcode(cpsol) || isempty(ts) ||
-            (first(ts), last(ts)) != prob.tspan
-        error("Gauss checkpoint replay failed to cover $(prob.tspan) (retcode: $(cpsol.retcode)).")
-    end
-    return cpsol
-end
-
-function gauss_fixed_dt(sol)
-    dt = get(sol.prob.kwargs, :dt, nothing)
-    if dt !== nothing && !iszero(dt)
-        return dt
-    end
-    if sol.dense
-        ts = current_time(sol)
-        gap = maximum(
-            i -> abs(ts[i] - ts[i - 1]), (firstindex(ts) + 1):lastindex(ts);
-            init = zero(eltype(ts))
-        )
-        return iszero(gap) ? nothing : gap
-    end
-    return nothing
-end
-
-function gauss_replay_stepkw(checkpoint_sol)
-    dt = checkpoint_sol.fixed_dt
-    dt === nothing || return (; dt)
-    ts = current_time(checkpoint_sol.cpsol)
     length(ts) > 1 || return (;)
-    gap = abs(ts[end] - ts[end - 1])
+    gap = maximum(abs, diff(ts))
     return iszero(gap) ? (;) : (; dt = gap)
 end
 
@@ -108,13 +83,10 @@ function ODEGaussAdjointSensitivityFunction(
         tspan[1] > interval_end && push!(intervals, (interval_end, tspan[1]))
         cursor = lastindex(intervals)
         interval = intervals[cursor]
-        adaptive = get(sol.prob.kwargs, :adaptive, SciMLBase.isadaptive(sol.alg))
-        dt = adaptive ? nothing : gauss_fixed_dt(sol)
-        stepkw = dt === nothing ? (;) : (; dt)
         if tstops === nothing
             cpsol = solve_gauss_checkpoint(
                 remake(sol.prob, tspan = interval, u0 = sol(interval[1])),
-                sol.alg; stepkw..., tols...
+                sol.alg; tols...
             )
             gaussint.sol = cpsol
         else
@@ -129,7 +101,7 @@ function ODEGaussAdjointSensitivityFunction(
 
                 cpsol = solve_gauss_checkpoint(
                     remake(sol.prob, tspan = interval, u0 = sol(interval[1])),
-                    sol.alg; p = _p, stepkw..., tols...
+                    sol.alg; p = _p, tols...
                 )
                 gaussint.sol = cpsol
             else
@@ -137,14 +109,12 @@ function ODEGaussAdjointSensitivityFunction(
                 #    tstops, sol.alg; tols...)
                 cpsol = solve_gauss_checkpoint(
                     remake(sol.prob, tspan = interval, u0 = sol(interval[1])),
-                    sol.alg; stepkw..., tols...
+                    sol.alg; tols...
                 )
                 gaussint.sol = cpsol
             end
         end
-        # Sparse saves carry checkpoint boundaries. A dense replay may end on a clipped step.
-        fixed_dt = !adaptive && dt === nothing ? abs(interval[2] - interval[1]) : dt
-        GaussCheckpointSolution(cpsol, intervals, cursor, tols, tstops, fixed_dt)
+        GaussCheckpointSolution(cpsol, intervals, cursor, tols, tstops)
     else
         nothing
     end
@@ -211,18 +181,56 @@ function (S::ODEGaussAdjointSensitivityFunction)(u, p, t)
 end
 
 function split_states(du, u, t, S::ODEGaussAdjointSensitivityFunction; update = true)
-    (; sol, y, checkpoint_sol) = S
+    (; sol, y, checkpoint_sol, discrete, prob, f, GaussInt) = S
     if update
-        dual_time = t isa ForwardDiff.Dual && eltype(y) <: AbstractFloat
         if checkpoint_sol === nothing
-            if dual_time
+            if t isa ForwardDiff.Dual && eltype(S.y) <: AbstractFloat
                 y = sol(t, continuity = :right)
             else
                 sol(y, t, continuity = :right)
             end
         else
-            Gaussupdate_checkpoint_sol!(S, t, dual_time ? nothing : y)
-            if dual_time
+            intervals = checkpoint_sol.intervals
+            interval = intervals[checkpoint_sol.cursor]
+            if !(interval[1] <= SciMLBase.value(t) <= interval[2])
+                cursor′ = Gaussfindcursor(intervals, t)
+                interval = intervals[cursor′]
+                stepkw = gauss_replay_stepkw(checkpoint_sol.cpsol)
+                if t isa ForwardDiff.Dual && eltype(S.y) <: AbstractFloat
+                    y = sol(interval[1])
+                else
+                    sol(y, interval[1])
+                end
+                if checkpoint_sol.tstops === nothing
+                    prob′ = remake(prob, tspan = intervals[cursor′], u0 = y)
+                    cpsol′ = solve_gauss_checkpoint(
+                        prob′, sol.alg; stepkw..., checkpoint_sol.tols...
+                    )
+                else
+                    if maximum(interval[1] .< checkpoint_sol.tstops .< interval[2])
+                        # callback might have changed p
+                        _p = reset_p(
+                            get(prob.kwargs, :callback, nothing), interval,
+                            parameter_values(prob)
+                        )
+                        prob′ = remake(prob, tspan = intervals[cursor′], u0 = y, p = _p)
+                        cpsol′ = solve_gauss_checkpoint(
+                            prob′, sol.alg; stepkw...,
+                            tstops = checkpoint_sol.tstops, checkpoint_sol.tols...
+                        )
+                    else
+                        prob′ = remake(prob, tspan = intervals[cursor′], u0 = y)
+                        cpsol′ = solve_gauss_checkpoint(
+                            prob′, sol.alg; stepkw...,
+                            tstops = checkpoint_sol.tstops, checkpoint_sol.tols...
+                        )
+                    end
+                end
+                checkpoint_sol.cpsol = cpsol′
+                checkpoint_sol.cursor = cursor′
+                GaussInt.sol = cpsol′
+            end
+            if t isa ForwardDiff.Dual && eltype(S.y) <: AbstractFloat
                 y = checkpoint_sol.cpsol(t, continuity = :right)
             else
                 checkpoint_sol.cpsol(y, t, continuity = :right)
@@ -236,20 +244,15 @@ end
 
 # Re-solve the checkpoint interval containing `t` if the current checkpoint
 # solution does not cover it, updating `checkpoint_sol` and `GaussInt.sol`.
-function Gaussupdate_checkpoint_sol!(S::ODEGaussAdjointSensitivityFunction, t, y = nothing)
+function Gaussupdate_checkpoint_sol!(S::ODEGaussAdjointSensitivityFunction, t)
     (; sol, checkpoint_sol, prob, GaussInt) = S
     intervals = checkpoint_sol.intervals
     interval = intervals[checkpoint_sol.cursor]
     if !(interval[1] <= SciMLBase.value(t) <= interval[2])
         cursor′ = Gaussfindcursor(intervals, t)
         interval = intervals[cursor′]
-        y₀ = if y === nothing
-            sol(interval[1])
-        else
-            sol(y, interval[1])
-            y
-        end
-        stepkw = gauss_replay_stepkw(checkpoint_sol)
+        y₀ = sol(interval[1])
+        stepkw = gauss_replay_stepkw(checkpoint_sol.cpsol)
         if checkpoint_sol.tstops === nothing
             prob′ = remake(prob, tspan = intervals[cursor′], u0 = y₀)
             cpsol′ = solve_gauss_checkpoint(
