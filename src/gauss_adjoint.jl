@@ -53,19 +53,26 @@ mutable struct GaussCheckpointSolution{S, I, T, T2}
 end
 
 function solve_gauss_checkpoint(prob, alg; kwargs...)
+    stagekw = get(prob.kwargs, :calck, nothing) === false ? (; calck = true) : (;)
     return solve(
-        prob, alg; kwargs..., dense = true, save_everystep = true,
+        prob, alg; kwargs..., stagekw..., dense = true, save_everystep = true,
         save_start = true, save_end = true, saveat = (), save_on = true,
-        save_idxs = nothing, calck = true, wrap = Val(false)
+        save_idxs = nothing, wrap = Val(false)
     )
 end
 
 function gauss_replay_stepkw(prob, alg, cpsol)
-    ts = current_time(cpsol)
     adaptive = get(prob.kwargs, :adaptive, SciMLBase.isadaptive(alg))
+    dt = get(prob.kwargs, :dt, nothing)
     # Fixed-step replays keep the problem's `dt`: the last saved gap can be a step
     # clipped to the interval end.
-    return adaptive && length(ts) > 1 ? (; dt = abs(ts[end] - ts[end - 1])) : (;)
+    if !adaptive && dt !== nothing && !iszero(dt)
+        return (;)
+    end
+    ts = current_time(cpsol)
+    length(ts) > 1 || return (;)
+    gap = abs(ts[end] - ts[end - 1])
+    return iszero(gap) ? (;) : (; dt = gap)
 end
 
 function ODEGaussAdjointSensitivityFunction(
