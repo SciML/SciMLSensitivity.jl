@@ -1,5 +1,6 @@
 using ForwardDiff, OrdinaryDiffEqLowOrderRK, SciMLSensitivity, Test
 using Sundials: CVODE_BDF
+using Zygote: gradient
 
 intervals = [(0.0, 1.0), (1.0, 2.0), (2.0, 3.0)]
 tag = ForwardDiff.Tag{typeof(intervals), Float64}
@@ -60,20 +61,8 @@ tag = ForwardDiff.Tag{typeof(intervals), Float64}
     end
 end
 
-@testset "Fixed-step Gauss checkpoint replay (dt on $dt_source)" for dt_source in (:problem, :solve)
-    if dt_source === :problem
-        f = (du, u, p, t) -> (du[1] = 1; du[2] = (u[1] + p[1]) * u[2]; nothing)
-        prob = ODEProblem(
-            f, [0.0, 0.0], (0.0, 1.0), [0.0];
-            adaptive = false, dt = 0.1, save_everystep = false, maxiters = 1000
-        )
-        sol = solve(prob, DP5())
-        # 0.89999 is off the dt grid, so the replay of (0.89999, 1) ends on a clipped step.
-        checkpoints = [0.0, 0.89999, 1.0]
-        t = 0.5
-        state = [0.5, 0.0]
-        gradient = [0.0, exp(0.5)]
-    else
+@testset "Fixed-step Gauss checkpoint replay ($case)" for case in (:problem_dt, :dense_sol, :sparse_sol)
+    if case === :dense_sol
         f = (du, u, p, t) -> (du[1] = u[1]; du[2] = (5 * u[1] + p[1]) * u[2]; nothing)
         prob = ODEProblem(
             f, [1.0, 0.0], (0.0, 1.0), [0.0]; adaptive = false, tstops = [1.0]
@@ -82,8 +71,21 @@ end
         checkpoints = sol.t[[1, end - 1, end]]
         t = checkpoints[2] / 2
         state = [exp(t), 0.0]
-        gradient = [0.0, exp(5 * expm1(1))]
+        expected_gradient = [0.0, exp(5 * expm1(1))]
+    else
+        f = (du, u, p, t) -> (du[1] = 1; du[2] = (u[1] + p[1]) * u[2]; nothing)
+        fixedkw = case === :problem_dt ? (; dt = 0.1) : (; tstops = [0.99999, 1.0])
+        prob = ODEProblem(
+            f, [0.0, 0.0], (0.0, 1.0), [0.0];
+            adaptive = false, save_everystep = false, maxiters = 1000, fixedkw...
+        )
+        sol = case === :problem_dt ? solve(prob, DP5()) : solve(prob, DP5(); dt = 1 / 512)
+        checkpoints = [0.0, case === :problem_dt ? 0.89999 : 0.875, 1.0]
+        t = 0.5
+        state = [0.5, 0.0]
+        expected_gradient = [0.0, exp(0.5)]
     end
+    @test sol.retcode == ReturnCode.Success
     tols = (; abstol = 1.0e-10, reltol = 1.0e-10)
     sensealg = GaussAdjoint(checkpointing = true, autojacvec = false)
     dgdu(out, u, p, t, i) = (out[1] = 0; out[2] = 1)
@@ -94,13 +96,17 @@ end
             [1.0], dgdu; checkpoints, tols...
         )[1]
         S = adj_prob.f.f
+        if case === :sparse_sol
+            @test S.checkpoint_sol.cpsol.t[(end - 1):end] == [0.99999, 1.0]
+        end
         y = if inplace
             SciMLSensitivity.split_states(zeros(2), zeros(2), t, S)[3]
         else
             SciMLSensitivity.split_states(zeros(2), t, S)[3]
         end
         @test S.checkpoint_sol.cpsol.retcode == ReturnCode.Success
-        @test last(S.checkpoint_sol.cpsol.t) == checkpoints[2]
+        @test (first(S.checkpoint_sol.cpsol.t), last(S.checkpoint_sol.cpsol.t)) ==
+            (checkpoints[1], checkpoints[2])
         @test y ≈ state rtol = 1.0e-8
     end
     @testset "$Adjoint" for Adjoint in (GaussAdjoint, GaussKronrodAdjoint)
@@ -108,7 +114,15 @@ end
             sol, DP5(); sensealg = Adjoint(checkpointing = true, autojacvec = false),
             t = [1.0], dgdu_discrete = dgdu, checkpoints, tols...
         )
-        @test du0 ≈ gradient rtol = 1.0e-8
+        @test du0 ≈ expected_gradient rtol = 1.0e-8
+        if case === :dense_sol
+            loss(u0) = solve(
+                remake(prob; u0), DP5();
+                dt = 1 / 512, saveat = [0.0, 0.875, 1.0], save_everystep = false,
+                sensealg = Adjoint(checkpointing = true, autojacvec = false), tols...
+            )[2, end]
+            @test only(gradient(loss, prob.u0)) ≈ expected_gradient rtol = 1.0e-8
+        end
     end
 end
 

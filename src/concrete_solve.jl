@@ -764,6 +764,11 @@ function SciMLBase._concrete_solve_adjoint(
 
     _prob = remake(_prob, u0 = new_u0, p = new_p)
 
+    if prob isa ODEProblem && sensealg isa AbstractGAdjoint
+        replaykw = kwargs_fwd[filter(k -> k in (:dt, :adaptive), keys(kwargs_fwd))]
+        isempty(replaykw) || (_prob = remake(_prob; kwargs = merge((; _prob.kwargs...), replaykw)))
+    end
+
     if sensealg isa BacksolveAdjoint
         sol = solve(
             _prob, alg, args...; initializealg = new_initializealg, save_noise = true,
