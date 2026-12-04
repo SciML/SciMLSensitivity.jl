@@ -61,9 +61,9 @@ tag = ForwardDiff.Tag{typeof(intervals), Float64}
 end
 
 @testset "Fixed-step Gauss checkpoint replay ($case)" for case in (
-        :problem_dt, :solve_dt, :overridden_dt, :sparse_saveat,
+        :problem_dt, :dense_sol, :sparse_sol, :overridden_dt, :sparse_saveat,
     )
-    if case in (:problem_dt, :solve_dt)
+    if case in (:problem_dt, :sparse_sol)
         f = (du, u, p, t) -> (du[1] = 1; du[2] = (u[1] + p[1]) * u[2]; nothing)
         fixedkw = case === :problem_dt ? (; dt = 0.1) : (; tstops = [0.99999, 1.0])
         prob = ODEProblem(
@@ -77,13 +77,13 @@ end
         expected_gradient = [0.0, exp(0.5)]
     else
         f = (du, u, p, t) -> (du[1] = u[1]; du[2] = (5 * u[1] + p[1]) * u[2]; nothing)
-        fixedkw = case === :overridden_dt ? (; dt = 0.5, tstops = [1.0]) :
-            (; tstops = collect(range(0.51, 1.0; length = 50)))
+        fixedkw = case === :sparse_saveat ? (; tstops = collect(range(0.51, 1.0; length = 50))) :
+            case === :overridden_dt ? (; dt = 0.5, tstops = [1.0]) : (; tstops = [1.0])
         prob = ODEProblem(f, [1.0, 0.0], (0.0, 1.0), [0.0]; adaptive = false, fixedkw...)
-        savekw = case === :overridden_dt ? (;) :
-            (; saveat = [0.0, 0.5, 1.0], save_everystep = false)
+        savekw = case === :sparse_saveat ?
+            (; saveat = [0.0, 0.5, 1.0], save_everystep = false) : (;)
         sol = solve(prob, DP5(); dt = 0.01, savekw...)
-        checkpoints = case === :overridden_dt ? sol.t[[1, end - 1, end]] : sol.t
+        checkpoints = case === :sparse_saveat ? sol.t : sol.t[[1, end - 1, end]]
         t = checkpoints[2] / 2
         state = [exp(t), 0.0]
         expected_gradient = [0.0, exp(5 * expm1(1))]
@@ -99,7 +99,7 @@ end
             [1.0], dgdu; checkpoints, tols...
         )[1]
         S = adj_prob.f.f
-        if case === :solve_dt
+        if case === :sparse_sol
             @test S.checkpoint_sol.cpsol.t[(end - 1):end] == [0.99999, 1.0]
         end
         y = if inplace
