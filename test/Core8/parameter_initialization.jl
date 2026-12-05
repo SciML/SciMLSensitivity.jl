@@ -177,6 +177,54 @@ end
     end
 end
 
+@testset "Continuous adjoint initial-state passthrough" begin
+    initprob = SciMLBase.NonlinearProblem((u, p) -> u, nothing)
+    initdata = SciMLBase.OverrideInitData(initprob, nothing, nothing, nothing)
+    f = ODEFunction((u, p, t) -> -p[1] .* u; initialization_data = initdata)
+    prob = ODEProblem(f, [2.0, 3.0], (0.0, 1.0), [0.7])
+    loss = u0 -> sum(
+        solve(
+            prob, Tsit5(); u0, saveat = [1.0], abstol = 1.0e-10,
+            reltol = 1.0e-10, sensealg = InterpolatingAdjoint(autojacvec = ReverseDiffVJP(true)),
+        ).u[end]
+    )
+    @test only(Zygote.gradient(loss, prob.u0)) ≈ fill(exp(-0.7), 2) rtol = 1.0e-7
+end
+
+struct MixedInitializationSystem end
+SII.symbolic_container(::MixedInitializationSystem) = SII.SymbolCache()
+
+function SciMLBase.remake_initialization_data(
+        ::MixedInitializationSystem, f, u0, t0, p, newu0, newp,
+        ::SciMLBase.RemakeInitializationDataContext,
+    )
+    return f.initialization_data
+end
+
+@testset "Continuous adjoint mixed initialization cotangents" begin
+    u0, p = [3.0, 8.0], [2.0]
+    initprob = SciMLBase.NonlinearProblem((u, p) -> u, nothing, [0.0, 0.0])
+    update = (initprob, prob) -> remake(initprob; p = [prob.u0[1], 2 * prob.p[1]])
+    initdata = SciMLBase.OverrideInitData(
+        initprob, update, SII.parameter_values, nothing; is_update_oop = Val(true)
+    )
+    f = ODEFunction(
+        (u, p, t) -> -0.7 .* u; sys = MixedInitializationSystem(),
+        initialization_data = initdata,
+    )
+    prob = ODEProblem(f, u0, (0.0, 1.0), p)
+    loss = function (u0, p)
+        x, y = solve(
+            prob, Tsit5(); u0, p, saveat = [1.0], abstol = 1.0e-10, reltol = 1.0e-10,
+            sensealg = InterpolatingAdjoint(autojacvec = ReverseDiffVJP(true)),
+        ).u[end]
+        return 2 * x + 3 * y
+    end
+    du0, dp = Zygote.gradient(loss, u0, p)
+    @test du0 ≈ exp(-0.7) .* [2.0, 0.0] rtol = 1.0e-7
+    @test dp ≈ exp(-0.7) .* [6.0] rtol = 1.0e-7
+end
+
 # u0 depends on parameters only through `initialization_eqs` (no remake u0(p) path).
 @testset "Init-equation continuous adjoint cotangents" begin
     @parameters a_ie b_ie

@@ -497,14 +497,13 @@ function _accum_initials_cotangent(p, igs_initials, accumulated)
 end
 
 """
-    _init_originator_gradient(originator, f, tunables)
+    _init_originator_gradient(originator, f, args...)
 
-Compute `∂(f(tunables))/∂tunables` for a *scalar-valued* `f`, dispatched on
-the AD originator that triggered the surrounding `_concrete_solve_adjoint`
-rrule.
+Return the derivatives of scalar-valued `f` with respect to each argument,
+using the AD originator of the surrounding `_concrete_solve_adjoint` rule.
 
 Used by the DAE/ODE initialization adjoint path to differentiate
-`get_initial_values` w.r.t. the tunable parameters. The default
+`get_initial_values` w.r.t. the initial state and tunable parameters. The default
 implementation uses Zygote (which composes with all remaining
 ChainRules-aware originators: `ChainRulesOriginator`, `ReverseDiffOriginator`,
 `TrackerOriginator`). The `EnzymeOriginator` and `MooncakeOriginator`
@@ -512,9 +511,9 @@ methods use the corresponding native AD so the rrule does not pull in
 Zygote when those backends are driving differentiation. The Mooncake
 method lives in `ext/SciMLSensitivityMooncakeExt.jl`.
 """
-function _init_originator_gradient(::SciMLBase.ADOriginator, f, tunables)
-    iy, back = Zygote.pullback(f, tunables)
-    return back(one(iy))[1]
+function _init_originator_gradient(::SciMLBase.ADOriginator, f, args...)
+    iy, back = Zygote.pullback(f, args...)
+    return back(one(iy))
 end
 
 # Init-path gradient for the `EnzymeOriginator` (outer-Enzyme) case, using a
@@ -537,10 +536,10 @@ end
 # `NonlinearSolution` captured by value in the `mapreduce(Fix1(...))` closure
 # exceeds Enzyme's 512-byte `MaxTypeOffset`, so `__init__` raises it
 # (EnzymeAD/Enzyme.jl#3576). See #1514, #1469, #1467, #1415.
-function _init_originator_gradient(::SciMLBase.EnzymeOriginator, f, tunables)
+function _init_originator_gradient(::SciMLBase.EnzymeOriginator, f, args...)
     return Enzyme.gradient(
-        Enzyme.set_runtime_activity(Enzyme.Reverse), Enzyme.Const(f), tunables,
-    )[1]
+        Enzyme.set_runtime_activity(Enzyme.Reverse), Enzyme.Const(f), args...,
+    )
 end
 
 function SciMLBase._concrete_solve_adjoint(
@@ -804,13 +803,10 @@ function SciMLBase._concrete_solve_adjoint(
             kwargs_init...
         )
 
-        # Continuous adjoints return `du0 = λ(t0)`. Defer `(∂u0_init/∂p)ᵀ seed`
-        # over Tunable∪Initials into the reverse pass (seed = `du0`, or `du0`
-        # with algebraic components zeroed for semi-explicit DAEs) and zero the
-        # returned `u0` cotangent so remake does not recount `u0(p)`.
-        # OVERDETERMINED keeps `zero(tunables)` for `Zygote.accum`.
         init_vjp = if SciMLBase.initialization_status(_prob) == SciMLBase.OVERDETERMINED
             (; mode = :overdetermined, igs = zero(tunables))
+        elseif _prob.f.initialization_data.initializeprobmap === nothing
+            (; mode = :none)
         else
             (;
                 mode = :du0_seeded, _prob = _prob, initializealg = initializealg,
@@ -1156,8 +1152,6 @@ function SciMLBase._concrete_solve_adjoint(
         igs = nothing
         igs_initials = nothing
 
-        # Deferred init VJP into `dp`; zero `du0_out` only when it ran so remake
-        # does not recount `u0(p)`.
         if init_vjp.mode === :overdetermined
             igs = init_vjp.igs
         elseif init_vjp.mode === :du0_seeded
@@ -1184,8 +1178,6 @@ function SciMLBase._concrete_solve_adjoint(
             has_initials = init_vals !== nothing &&
                 !(init_vals isa AbstractArray && isempty(init_vals))
 
-            # Differentiate Tunable∪Initials together: Initials still need a
-            # path once the returned u0 cotangent is zeroed.
             θ_init, repack_init = if has_initials
                 n_tun = length(tun_init)
                 θ0 = vcat(vec(tun_init), vec(init_vals))
@@ -1205,9 +1197,9 @@ function SciMLBase._concrete_solve_adjoint(
             init_loss = let _prob = cfg._prob, repack_init = repack_init,
                     initializealg = cfg.initializealg, nlsolve_alg = cfg.nlsolve_alg,
                     sensealg = cfg.sensealg, kwargs_init = cfg.kwargs_init, seed = seed
-                function (θ)
+                function (u, θ)
                     new_prob_t = remake(
-                        _prob, p = repack_init(θ), lazy_initialization = true
+                        _prob; u0 = u, p = repack_init(θ), lazy_initialization = true
                     )
                     nu0, _,
                         _ = SciMLBase.get_initial_values(
@@ -1222,16 +1214,19 @@ function SciMLBase._concrete_solve_adjoint(
                     return dot(vec(nu0), vec(seed))
                 end
             end
-            gθ = _init_originator_gradient(cfg.originator, init_loss, θ_init)
+            # Hold the incoming state fixed in the parameter leg of the VJP.
+            gu, gθ = _init_originator_gradient(cfg.originator, init_loss, u0, θ_init)
+            du0_out = gu === nothing ? zero(du0) : gu
 
-            if has_initials
+            if gθ !== nothing && has_initials
                 n_tun = length(tun_init)
                 igs = reshape(gθ[1:n_tun], size(tun_init))
                 igs_initials = reshape(gθ[(n_tun + 1):end], size(init_vals))
-            else
-                igs = gθ isa AbstractArray ? reshape(gθ, size(tun_init)) : gθ
+            elseif gθ isa AbstractArray
+                igs = reshape(gθ, size(tun_init))
+            elseif tun_init !== nothing && !(tun_init isa SciMLBase.NullParameters)
+                igs = gθ
             end
-            du0_out = zero(du0)
         end
 
         dp_full = if p === nothing || p === SciMLBase.NullParameters()
