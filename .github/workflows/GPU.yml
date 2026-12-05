@@ -19,7 +19,7 @@ concurrency:
 jobs:
   shadowing:
     name: "Shadowing Tests"
-    runs-on: [self-hosted, ubuntu-latest]
+    runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
@@ -80,5 +80,4 @@ jobs:
             include("docs/make.jl")'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DOCUMENTER_KEY: ${{ secrets.DOCUMENTER_KEY }}
           DATADEPS_ALWAYS_ACCEPT: true
