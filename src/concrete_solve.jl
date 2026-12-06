@@ -420,61 +420,21 @@ function automatic_sensealg_choice(
 end
 
 """
-    _initialization_is_dae(prob)
-
-Return `true` when `prob` is a fully-implicit `DAEProblem` or a mass-matrix
-ODE whose mass matrix has algebraic (all-zero) rows — the same convention as
-`adjoint_common.jl` (which classifies on columns of `M'`).
-"""
-_initialization_is_dae(prob::SciMLBase.AbstractDAEProblem) = true
-function _initialization_is_dae(prob)
-    mm = prob.f.mass_matrix
-    if mm isa UniformScaling || mm isa Tuple
-        return false
-    elseif mm isa AbstractMatrix
-        return any(i -> all(iszero, @view(mm[i, :])), axes(mm, 1))
-    else
-        return false
-    end
-end
-
-"""
     _differential_init_seed(prob, du0)
 
 Init-map VJP seed for continuous adjoints. For ODEs this is `du0 = λ(t0)`.
-For semi-explicit / mass-matrix DAEs the algebraic IC dependence `z0(p)` is
-already accounted for by the discrete observation jump into `dp`, so only the
-differential components of `du0` must seed the init VJP:
-`(∂x0_init/∂p)ᵀ λ_x(t0)`. Algebraic entries are zeroed using all-zero rows of
-the mass matrix (matching `adjoint_common.jl`), or `differential_vars` on a
-`DAEProblem`.
+For mass-matrix DAEs the algebraic IC dependence `z0(p)` is already accounted
+for by the discrete observation jump into `dp`, so only the differential
+components of `du0` seed the init VJP: `(∂x0_init/∂p)ᵀ λ_x(t0)`. Algebraic
+entries are the all-zero rows of the mass matrix, matching `adjoint_common.jl`.
 """
 function _differential_init_seed(prob, du0)
-    _initialization_is_dae(prob) || return du0
-    seed = copy(du0)
-    if prob isa SciMLBase.AbstractDAEProblem
-        dvars = prob.differential_vars
-        if dvars === nothing
-            error(
-                "Continuous adjoint initialization VJP on a DAEProblem requires " *
-                    "`differential_vars` to distinguish algebraic from differential " *
-                    "components of `du0`. Pass `differential_vars` when constructing " *
-                    "the `DAEProblem`, or use a mass-matrix `ODEProblem`.",
-            )
-        end
-        for i in eachindex(seed)
-            dvars[i] || (seed[i] = zero(eltype(seed)))
-        end
-        return seed
-    end
     mm = prob.f.mass_matrix
-    if mm isa AbstractMatrix && !(mm isa UniformScaling) && !(mm isa Tuple)
-        # Zero rows of M ↔ algebraic equations/variables (adjoint_common.jl
-        # classifies on columns of M', i.e. rows of M).
-        for i in axes(mm, 1)
-            if all(iszero, @view(mm[i, :]))
-                seed[i] = zero(eltype(seed))
-            end
+    mm isa AbstractMatrix || return du0
+    seed = copy(du0)
+    for i in axes(mm, 1)
+        if all(iszero, @view(mm[i, :]))
+            seed[i] = zero(eltype(seed))
         end
     end
     return seed
@@ -804,7 +764,27 @@ function SciMLBase._concrete_solve_adjoint(
         )
 
         init_vjp = if SciMLBase.initialization_status(_prob) == SciMLBase.OVERDETERMINED
-            (; mode = :overdetermined, igs = zero(tunables))
+            (; mode = :fixed, igs = zero(tunables))
+        elseif _prob isa SciMLBase.AbstractDAEProblem
+            init_loss = let _prob = _prob, repack = repack,
+                    initializealg = initializealg, nlsolve_alg = nlsolve_alg,
+                    sensealg = sensealg, kwargs_init = kwargs_init
+                function (t)
+                    new_prob_t = remake(_prob, p = repack(t), lazy_initialization = true)
+                    nu0, _,
+                        _ = SciMLBase.get_initial_values(
+                        new_prob_t, new_prob_t, new_prob_t.f, initializealg,
+                        Val(isinplace(new_prob_t));
+                        sensealg = SteadyStateAdjoint(
+                            autojacvec = sensealg.autojacvec,
+                        ),
+                        nlsolve_alg,
+                        kwargs_init...,
+                    )
+                    return sum(nu0)
+                end
+            end
+            (; mode = :fixed, igs = _init_originator_gradient(originator, init_loss, tunables)[1])
         elseif _prob.f.initialization_data.initializeprobmap === nothing
             (; mode = :none)
         else
@@ -1152,7 +1132,7 @@ function SciMLBase._concrete_solve_adjoint(
         igs = nothing
         igs_initials = nothing
 
-        if init_vjp.mode === :overdetermined
+        if init_vjp.mode === :fixed
             igs = init_vjp.igs
         elseif init_vjp.mode === :du0_seeded
             cfg = init_vjp
