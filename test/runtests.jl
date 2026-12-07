@@ -38,6 +38,7 @@ run_tests(;
         "Core10" => function ()
             return @testset "Core 10" begin
                 @time @safetestset "Prob Kwargs" include("Core10/prob_kwargs.jl")
+                @time @safetestset "Save Everystep Adjoints" include("Core10/save_everystep.jl")
                 @time @safetestset "Wrapped Solutions" include("Core10/wrapped_solutions.jl")
                 @time @safetestset "Mooncake VJP Prob Kwargs" include("Core10/mooncake_vjp_prob_kwargs.jl")
                 @time @safetestset "DiscreteProblem Adjoints" include("Core10/discrete.jl")
