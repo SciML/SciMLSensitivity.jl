@@ -1,4 +1,4 @@
-using SciMLSensitivity, OrdinaryDiffEqTsit5, ForwardDiff, Zygote, Test
+using SciMLSensitivity, OrdinaryDiffEq, ForwardDiff, Zygote, Test
 
 # https://github.com/SciML/SciMLSensitivity.jl/issues/1721
 # `save_everystep` and `dense` only describe the returned solution, never the
