@@ -1,5 +1,6 @@
 using ForwardDiff, OrdinaryDiffEqLowOrderRK, SciMLSensitivity, Test
 using Sundials: CVODE_BDF
+using Zygote
 
 intervals = [(0.0, 1.0), (1.0, 2.0), (2.0, 3.0)]
 tag = ForwardDiff.Tag{typeof(intervals), Float64}
@@ -61,7 +62,8 @@ tag = ForwardDiff.Tag{typeof(intervals), Float64}
 end
 
 @testset "Fixed-step Gauss checkpoint replay ($case)" for case in (
-        :problem_dt, :dense_sol, :sparse_sol, :overridden_dt, :sparse_saveat,
+        :problem_dt, :dense_sol, :sparse_sol, :overridden_dt, :overridden_dt_wide,
+        :sparse_saveat,
     )
     if case in (:problem_dt, :sparse_sol)
         f = (du, u, p, t) -> (du[1] = 1; du[2] = (u[1] + p[1]) * u[2]; nothing)
@@ -78,12 +80,13 @@ end
     else
         f = (du, u, p, t) -> (du[1] = u[1]; du[2] = (5 * u[1] + p[1]) * u[2]; nothing)
         fixedkw = case === :sparse_saveat ? (; tstops = collect(range(0.51, 1.0; length = 50))) :
-            case === :overridden_dt ? (; dt = 0.5, tstops = [1.0]) : (; tstops = [1.0])
+            case === :dense_sol ? (; tstops = [1.0]) : (; dt = 0.5, tstops = [1.0])
         prob = ODEProblem(f, [1.0, 0.0], (0.0, 1.0), [0.0]; adaptive = false, fixedkw...)
         savekw = case === :sparse_saveat ?
             (; saveat = [0.0, 0.5, 1.0], save_everystep = false) : (;)
         sol = solve(prob, DP5(); dt = 0.01, savekw...)
-        checkpoints = case === :sparse_saveat ? sol.t : sol.t[[1, end - 1, end]]
+        checkpoints = case === :sparse_saveat ? sol.t :
+            case === :overridden_dt_wide ? [0.0, 0.5, 1.0] : sol.t[[1, end - 1, end]]
         t = checkpoints[2] / 2
         state = [exp(t), 0.0]
         expected_gradient = [0.0, exp(5 * expm1(1))]
@@ -118,6 +121,31 @@ end
             t = [1.0], dgdu_discrete = dgdu, checkpoints, tols...
         )
         @test du0 ≈ expected_gradient rtol = 1.0e-8
+    end
+end
+
+@testset "Fixed-step Gauss checkpoint replay through solve ($name)" for (
+        name, probkw, solvekw,
+    ) in (
+        # These solves reuse `dt` for the backward pass, which needs 0.005 for rtol = 1e-8.
+        ("solve-only dt", (; adaptive = false), (; dt = 0.005, saveat = [0.0, 0.5, 1.0])),
+        ("solve-only adaptive and dt", (;), (; adaptive = false, dt = 0.005, saveat = [0.0, 0.5, 1.0])),
+        ("overridden dt", (; adaptive = false, dt = 0.5), (; dt = 0.005, saveat = [0.0, 0.5, 1.0])),
+        ("clipped end", (; adaptive = false), (; dt = 0.005, saveat = [0.0, 0.99999, 1.0])),
+        ("problem dt, clipped end", (; adaptive = false, dt = 0.005), (; saveat = [0.0, 0.99999, 1.0])),
+        ("overridden dt, dense", (; adaptive = false, dt = 0.5), (; dt = 0.005)),
+    )
+    f(du, u, p, t) = (du[1] = u[1]; du[2] = (5 * u[1] + p[1]) * u[2]; nothing)
+    prob = ODEProblem(f, [1.0, 0.0], (0.0, 1.0), [0.0]; maxiters = 1000, probkw...)
+    @testset "$Adjoint" for Adjoint in (GaussAdjoint, GaussKronrodAdjoint)
+        sensealg = Adjoint(checkpointing = true, autojacvec = false)
+        du0, = Zygote.gradient([1.0, 0.0]) do u0
+            sol = solve(
+                prob, DP5(); u0, sensealg, abstol = 1.0e-10, reltol = 1.0e-10, solvekw...
+            )
+            Array(sol)[2, end]
+        end
+        @test du0 ≈ [0.0, exp(5 * expm1(1))] rtol = 1.0e-8
     end
 end
 
