@@ -62,6 +62,19 @@ end
         end
     end
 
+    @testset "adjoint_sensitivities on a solution of the problem" begin
+        prob = ODEProblem(f!, u0, (0.0, T), p0; save_everystep = false)
+        sol = solve(prob, Tsit5(); tols...)
+        dgdu(out, u, p, t, i) = (out .= 1)
+        for sensealg in (InterpolatingAdjoint(), GaussAdjoint(), GaussKronrodAdjoint())
+            du0, dp = adjoint_sensitivities(
+                sol, Tsit5(); t = [T], dgdu_discrete = dgdu, sensealg, tols...
+            )
+            @test vec(du0) ≈ dldu0 rtol = 1.0e-6
+            @test vec(dp) ≈ dldp rtol = 1.0e-6
+        end
+    end
+
     @testset "saved points with a callback, save_positions = $save_positions" for save_positions in (
             (true, true), (false, true), (false, false),
         )
