@@ -1,10 +1,33 @@
 using OrdinaryDiffEq
 using SciMLSensitivity
+using SparseArrays: issparse, nnz
 using Test, Random
 using Zygote
 
 @testset "LSS" begin
     @info "LSS"
+    @testset "Stationary trajectory" begin
+        stationary!(du, u, p, t) = fill!(du, zero(eltype(du)))
+        g(u, p, t) = sum(u)
+        for T in (Float64, BigFloat)
+            prob = ODEProblem(stationary!, ones(T, 3), (zero(T), one(T)), ones(T, 1))
+            sol = solve(prob, Tsit5(); saveat = T(0.25))
+            dilation = SciMLSensitivity.TimeDilation(one(T))
+            for regularizer in (
+                    dilation, SciMLSensitivity.CosWindowing(), SciMLSensitivity.Cos2Windowing(),
+                )
+                lss = ForwardLSSProblem(sol, ForwardLSS(; LSSregularizer = regularizer, g))
+                @test iszero(only(shadow_forward(lss)))
+            end
+            adjoint = AdjointLSSProblem(sol, AdjointLSS(; LSSregularizer = dilation, g))
+            @test iszero(only(shadow_adjoint(adjoint)))
+            zero_penalty = SciMLSensitivity.TimeDilation(zero(T))
+            @test_throws ArgumentError ForwardLSSProblem(
+                sol, ForwardLSS(; LSSregularizer = zero_penalty, g)
+            )
+        end
+    end
+
     @testset "Lorenz single parameter" begin
         function lorenz!(du, u, p, t)
             du[1] = 10 * (u[2] - u[1])
@@ -95,11 +118,7 @@ using Zygote
         @test res3 ≈ res4 atol = 1.0e-10
         @test res3 ≈ res4a atol = 1.0e-10
 
-        # `E` is block-diagonal: `E!` writes only the diagonal blocks while
-        # `SchurLU` consumes the whole matrix, so off-diagonal entries must be
-        # exactly zero. Filling same-size blocks with NaN makes it likely that
-        # `E`'s allocation reuses a dirty GC-pool block; leftover garbage may
-        # be non-finite or merely nonzero, so check the exact structure.
+        # E! populates one state-sized block per interval. All off-block entries are zero.
         sol_short = solve(
             prob_attractor, Vern9(), abstol = 1.0e-14, reltol = 1.0e-14,
             saveat = 0.02, tspan = (30.0, 31.0)
@@ -115,6 +134,11 @@ using Zygote
         )
         E_poisoned = lss_poisoned.S.E
         n_short = size(sol_short, 1)
+        B_short = lss_poisoned.S.B
+        @test issparse(B_short) && nnz(B_short) <= 2 * n_short^2 * Ndt_short
+        @test issparse(E_poisoned) && nnz(E_poisoned) <= n_short * Ndt_short
+        dense_bytes = sizeof(eltype(E_poisoned)) * (length(B_short) + length(E_poisoned))
+        @test Base.summarysize((B_short, E_poisoned)) < dense_bytes ÷ 4
         @test all(isfinite, E_poisoned)
         for i in 1:Ndt_short
             rows = ((i - 1) * n_short + 1):(i * n_short)
