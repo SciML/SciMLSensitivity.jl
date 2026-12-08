@@ -150,6 +150,7 @@ run_tests(;
         end,
         "SDE3" => function ()
             return @testset "SDE 3" begin
+                @time @safetestset "SDE Default Diagonal Noise" include("SDE3/default_diagonal_noise.jl")
                 @time @safetestset "RODE Tests" include("SDE3/rode.jl")
                 @time @safetestset "SDE Ito Conversion Tests" include("SDE3/sde_transformation_test.jl")
                 @time @safetestset "SDE Ito Scalar Noise" include("SDE3/sde_scalar_ito.jl")
