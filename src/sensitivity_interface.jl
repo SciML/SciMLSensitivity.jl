@@ -403,8 +403,7 @@ function adjoint_sensitivities(
     end
 
     if hasfield(typeof(sensealg), :autojacvec) && sensealg.autojacvec === nothing
-        callback = get(kwargs, :callback, nothing)
-        has_cb = callback !== nothing && !(callback isa CallbackSet && isempty(callback))
+        has_cb = _has_effective_callback(get(kwargs, :callback, nothing))
 
         _sensealg = if isinplace(sol.prob)
             # probe with the canonical tunables (as the `solve` rule does), not the full

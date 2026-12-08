@@ -121,7 +121,7 @@ end
 function Gaussfindcursor(intervals, t)
     # equivalent with `findfirst(x->x[1] <= t <= x[2], intervals)`
     lt(x, t) = <(x[2], t)
-    return searchsortedfirst(intervals, t; lt)
+    return searchsortedfirst(intervals, SciMLBase.value(t); lt)
 end
 
 # u = λ'
@@ -177,7 +177,7 @@ function split_states(du, u, t, S::ODEGaussAdjointSensitivityFunction; update = 
         else
             intervals = checkpoint_sol.intervals
             interval = intervals[checkpoint_sol.cursor]
-            if !(interval[1] <= t <= interval[2])
+            if !(interval[1] <= SciMLBase.value(t) <= interval[2])
                 cursor′ = Gaussfindcursor(intervals, t)
                 interval = intervals[cursor′]
                 cpsol_t = current_time(checkpoint_sol.cpsol)
@@ -221,7 +221,11 @@ function split_states(du, u, t, S::ODEGaussAdjointSensitivityFunction; update = 
                 checkpoint_sol.cursor = cursor′
                 GaussInt.sol = cpsol′
             end
-            checkpoint_sol.cpsol(y, t, continuity = :right)
+            if t isa ForwardDiff.Dual && eltype(S.y) <: AbstractFloat
+                y = checkpoint_sol.cpsol(t, continuity = :right)
+            else
+                checkpoint_sol.cpsol(y, t, continuity = :right)
+            end
         end
     end
     λ = u
@@ -235,7 +239,7 @@ function Gaussupdate_checkpoint_sol!(S::ODEGaussAdjointSensitivityFunction, t)
     (; sol, checkpoint_sol, prob, GaussInt) = S
     intervals = checkpoint_sol.intervals
     interval = intervals[checkpoint_sol.cursor]
-    if !(interval[1] <= t <= interval[2])
+    if !(interval[1] <= SciMLBase.value(t) <= interval[2])
         cursor′ = Gaussfindcursor(intervals, t)
         interval = intervals[cursor′]
         cpsol_t = current_time(checkpoint_sol.cpsol)
@@ -504,7 +508,10 @@ function GaussIntegrand(sol, sensealg, checkpoints, dgdp = nothing)
         # quadrature node.
         pf = if SciMLBase.isinplace(sol.prob.f)
             if _needs_repack
-                let _f = enzyme_rhs(unwrappedf), repack = repack
+                # concrete parameters: a `DespecializedParameters` call needs runtime activity
+                _repack = p isa SciMLBase.DespecializedParameters ?
+                    canonicalize(Tunable(), SciMLBase.unwrap_parameters(p))[2] : repack
+                let _f = enzyme_rhs(unwrappedf), repack = _repack
                     SciMLBase.Void((du, u, tunables, t) -> _f(du, u, repack(tunables), t))
                 end
             else
@@ -595,9 +602,7 @@ function vec_pjac!(out, λ, y, t, S::GaussIntegrand)
         if SciMLBase.has_paramjac(f)
             f.paramjac(pJ, y, p, t) # Calculate the parameter Jacobian into pJ
         else
-            pf.t = t
-            pf.u = y
-            jacobian!(pJ, pf, tunables, f_cache, sensealg, paramjac_config)
+            pJ = _adjoint_param_jacobian(S, y, t)
         end
         # Use pJ' * λ instead of out' = λ' * pJ to avoid GPU scalar indexing
         mul!(vec(out), pJ', λ)

@@ -10,6 +10,9 @@ on:
       - master
     paths-ignore:
       - 'docs/**'
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
     # Runs strict (allow_reresolve=false): the [compat] lower bounds must be the
@@ -18,7 +21,7 @@ jobs:
     strategy:
       matrix:
         julia-version: ['lts']
-        group: ['Core1']
+        group: ['Core1', 'Core9', 'Core10']
     uses: "SciML/.github/.github/workflows/downgrade.yml@v1"
     with:
       julia-version: "${{ matrix.julia-version }}"

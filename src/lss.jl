@@ -263,8 +263,9 @@ end
 function LSSSchur(dt, u0, numindvar, Nt, Ndt, LSSregularizer::TimeDilation)
     wBinv = similar(dt, numindvar * Nt)
     wEinv = similar(dt, Ndt)
-    E = Matrix{eltype(u0)}(undef, numindvar * Ndt, Ndt)
-    B = Matrix{eltype(u0)}(undef, numindvar * Ndt, numindvar * Nt)
+    # E is block-diagonal: E! only writes the diagonal blocks.
+    E = SparseArrays.spzeros(eltype(u0), numindvar * Ndt, Ndt)
+    B = SparseArrays.spzeros(eltype(u0), numindvar * Ndt, numindvar * Nt)
 
     return LSSSchur(wBinv, wEinv, B, E)
 end
@@ -273,7 +274,7 @@ function LSSSchur(dt, u0, numindvar, Nt, Ndt, LSSregularizer::AbstractCosWindowi
     wBinv = similar(dt, numindvar * Nt)
     wEinv = nothing
     E = nothing
-    B = Matrix{eltype(u0)}(undef, numindvar * Ndt, numindvar * Nt)
+    B = SparseArrays.spzeros(eltype(u0), numindvar * Ndt, numindvar * Nt)
 
     return LSSSchur(wBinv, wEinv, B, E)
 end
@@ -359,10 +360,12 @@ end
 # compute Schur
 function SchurLU(S::LSSSchur)
     (; B, E, wBinv, wEinv) = S
+    if !all(isfinite, wBinv) || (wEinv !== nothing && !all(isfinite, wEinv))
+        throw(ArgumentError("Least-squares shadowing weights must be finite."))
+    end
     Smat = B * Diagonal(wBinv) * B'
     (wEinv !== nothing) && (Smat .+= E * Diagonal(wEinv) * E')
-    F = lu!(Smat)
-    return F
+    return lu!(Matrix(Smat))
 end
 
 function b!(b, prob::ForwardLSSProblem)
@@ -416,7 +419,7 @@ function shadow_forward(
     umidres = @view umid[:, n0:(n1 - 1)]
 
     # reset
-    res .*= false
+    fill!(res, zero(eltype(res)))
 
     for i in 1:numparams
         #running average
@@ -470,7 +473,7 @@ function shadow_forward(
     @. window = one(eltype(window)) - cos(window)
     window ./= sum(window)
 
-    res .*= false
+    fill!(res, zero(eltype(res)))
 
     for i in 1:numparams
         bpar = @view b[:, i]
@@ -501,7 +504,7 @@ function shadow_forward(
 
     b!(b, prob)
 
-    res .*= false
+    fill!(res, zero(eltype(res)))
 
     # windowing cos2
     ts = current_time(sol)
@@ -751,7 +754,7 @@ function shadow_adjoint(
     wares = @view wa[((n0 - 1) * numindvar + 1):((n1 - 1) * numindvar)]
 
     # reset
-    res .*= false
+    fill!(res, zero(eltype(res)))
 
     if dg_val isa Tuple
         for (j, u) in enumerate(eachcol(umidres))
