@@ -422,22 +422,42 @@ end
 """
     _differential_init_seed(prob, du0)
 
-Init-map VJP seed for continuous adjoints. For ODEs this is `du0 = λ(t0)`.
+Init-map VJP seed for continuous adjoints. The adjoint solve stores the
+multiplier `λ(t0)`: the discrete observation jump divides by the transposed
+differential mass block, so the state cotangent is that block times `λ(t0)`.
 For mass-matrix DAEs the algebraic IC dependence `z0(p)` is already accounted
 for by the discrete observation jump into `dp`, so only the differential
-components of `du0` seed the init VJP: `(∂x0_init/∂p)ᵀ λ_x(t0)`. Algebraic
-entries are the all-zero rows of the mass matrix, matching `adjoint_common.jl`.
+components seed the init VJP. Algebraic entries are the all-zero rows of the
+mass matrix, matching `adjoint_common.jl`.
 """
 function _differential_init_seed(prob, du0)
     mm = prob.f.mass_matrix
-    mm isa AbstractMatrix || return du0
-    seed = copy(du0)
-    for i in axes(mm, 1)
-        if all(iszero, @view(mm[i, :]))
-            seed[i] = zero(eltype(seed))
-        end
+    if mm isa UniformScaling
+        return reshape(mm' * vec(du0), size(du0))
     end
+    mm isa AbstractMatrix || return du0
+    diff_idxs = findall(i -> any(!iszero, @view(mm[i, :])), axes(mm, 1))
+    seed = zero(du0)
+    isempty(diff_idxs) && return seed
+    seed[diff_idxs] = mm[diff_idxs, diff_idxs]' * du0[diff_idxs]
     return seed
+end
+
+"""
+    _initials_canonicalize(p)
+
+Return `canonicalize(Initials(), p)`, or `(nothing, nothing, nothing)` when
+`p` has no Initials portion or defines no Initials canonicalizer.
+"""
+function _initials_canonicalize(p)
+    isscimlstructure(p) || return nothing, nothing, nothing
+    if hasmethod(SciMLStructures.hasportion, Tuple{Initials, typeof(p)}) &&
+            !SciMLStructures.hasportion(Initials(), p)
+        return nothing, nothing, nothing
+    end
+    hasmethod(canonicalize, Tuple{Initials, typeof(p)}) ||
+        return nothing, nothing, nothing
+    return canonicalize(Initials(), p)
 end
 
 """
@@ -448,6 +468,7 @@ tangent via `canonicalize(Initials, ·)`.
 """
 function _accum_initials_cotangent(p, igs_initials, accumulated)
     (igs_initials === nothing || !isscimlstructure(p)) && return accumulated
+    _initials_canonicalize(p)[1] === nothing && return accumulated
     _,
         initials_adjoint = Zygote.pullback(p) do p_
         i, _, _ = canonicalize(Initials(), p_)
@@ -792,6 +813,7 @@ function SciMLBase._concrete_solve_adjoint(
                 mode = :du0_seeded, _prob = _prob, initializealg = initializealg,
                 nlsolve_alg = nlsolve_alg, sensealg = sensealg,
                 kwargs_init = kwargs_init, originator = originator, p = p,
+                tunables = tunables, repack = repack,
             )
         end
 
@@ -1140,21 +1162,8 @@ function SciMLBase._concrete_solve_adjoint(
             # enters dp through the observation jump, so zero those seed entries.
             seed = _differential_init_seed(cfg._prob, du0)
             p_init = cfg.p
-            tun_init, trepack_init, _ = if p_init === nothing ||
-                    p_init isa SciMLBase.NullParameters
-                p_init, identity, nothing
-            elseif isscimlstructure(p_init)
-                canonicalize(Tunable(), p_init)
-            elseif isfunctor(p_init)
-                Functors.functor(p_init)
-            else
-                p_init, identity, nothing
-            end
-            init_vals, _, _ = if isscimlstructure(p_init)
-                canonicalize(Initials(), p_init)
-            else
-                nothing, nothing, nothing
-            end
+            tun_init, trepack_init = cfg.tunables, cfg.repack
+            init_vals, _, _ = _initials_canonicalize(p_init)
             has_initials = init_vals !== nothing &&
                 !(init_vals isa AbstractArray && isempty(init_vals))
 

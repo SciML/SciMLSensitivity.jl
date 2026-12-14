@@ -11,6 +11,8 @@ using Tracker
 using Enzyme
 using ForwardDiff
 using FiniteDiff
+using Functors: Functors
+using LinearAlgebra: Diagonal, I, UniformScaling
 using Zygote
 import SciMLBase
 using Test
@@ -201,6 +203,36 @@ function SciMLBase.remake_initialization_data(
     return f.initialization_data
 end
 
+struct InitializedFunctorParams{A}
+    a::A
+end
+Functors.@functor InitializedFunctorParams
+
+struct InitializedTunableOnlyParams{A}
+    a::A
+end
+SS.isscimlstructure(::InitializedTunableOnlyParams) = true
+SS.ismutablescimlstructure(::InitializedTunableOnlyParams) = false
+SS.hasportion(::SS.Tunable, ::InitializedTunableOnlyParams) = true
+SS.hasportion(::SS.Initials, ::InitializedTunableOnlyParams) = false
+function SS.canonicalize(::SS.Tunable, p::InitializedTunableOnlyParams)
+    repack = let p = p
+        newbuf -> SS.replace(SS.Tunable(), p, newbuf)
+    end
+    return copy(p.a), repack, false
+end
+function SS.replace(::SS.Tunable, p::InitializedTunableOnlyParams, newbuf)
+    return InitializedTunableOnlyParams(collect(newbuf))
+end
+
+function fixed_initialization_data(new_u0, n)
+    initprob = SciMLBase.NonlinearProblem((u, p) -> u, nothing, zeros(n))
+    update = (initprob, prob) -> remake(initprob; p = new_u0(prob))
+    return SciMLBase.OverrideInitData(
+        initprob, update, SII.parameter_values, nothing; is_update_oop = Val(true)
+    )
+end
+
 @testset "Continuous adjoint mixed initialization cotangents" begin
     u0, p = [3.0, 8.0], [2.0]
     initprob = SciMLBase.NonlinearProblem((u, p) -> u, nothing, [0.0, 0.0])
@@ -223,6 +255,90 @@ end
     du0, dp = Zygote.gradient(loss, u0, p)
     @test du0 ≈ exp(-0.7) .* [2.0, 0.0] rtol = 1.0e-7
     @test dp ≈ exp(-0.7) .* [6.0] rtol = 1.0e-7
+end
+
+@testset "Continuous adjoint mass-weighted initialization seed" begin
+    sensealgs_mass = (
+        InterpolatingAdjoint(autojacvec = ReverseDiffVJP(true)),
+        GaussAdjoint(autojacvec = ReverseDiffVJP(true)),
+        QuadratureAdjoint(autojacvec = ReverseDiffVJP(true)),
+    )
+    for mm in (I, Diagonal([2.0]))
+        f = ODEFunction(
+            (du, u, p, t) -> (du .= 0.0; nothing); mass_matrix = mm,
+            sys = MixedInitializationSystem(),
+            initialization_data = fixed_initialization_data(prob -> [prob.p[1]], 1),
+        )
+        prob = ODEProblem(f, [0.0], (0.0, 1.0), [3.0])
+        for sensealg in sensealgs_mass
+            loss = ps -> sum(
+                solve(
+                    prob, Rodas5P(); p = ps, saveat = [1.0], abstol = 1.0e-10,
+                    reltol = 1.0e-10, sensealg,
+                ).u[end]
+            )
+            @test only(Zygote.gradient(loss, [3.0])) ≈ [1.0] rtol = 1.0e-6
+        end
+    end
+    uniform_prob = ODEProblem(
+        ODEFunction(
+            (du, u, p, t) -> (du .= 0.0; nothing);
+            mass_matrix = UniformScaling(2.0),
+        ),
+        [0.0], (0.0, 1.0), [3.0],
+    )
+    @test SciMLSensitivity._differential_init_seed(uniform_prob, [0.5]) == [1.0]
+    dae_prob = ODEProblem(
+        ODEFunction(
+            (du, u, p, t) -> (du .= 0.0; nothing);
+            mass_matrix = Diagonal([2.0, 0.0]),
+        ),
+        [0.0, 0.0], (0.0, 1.0), [3.0],
+    )
+    @test SciMLSensitivity._differential_init_seed(dae_prob, [0.5, 3.0]) == [1.0, 0.0]
+end
+
+@testset "Continuous adjoint initialized functor parameters" begin
+    f = ODEFunction(
+        (du, u, p, t) -> (du .= (-p.a[1]) .* u; nothing);
+        sys = MixedInitializationSystem(),
+        initialization_data = fixed_initialization_data(prob -> [2.0], 1),
+    )
+    prob = ODEProblem(f, [0.0], (0.0, 1.0), InitializedFunctorParams([0.7]))
+    expected = [-2.0 * exp(-0.7)]
+    loss_auto = a -> sum(
+        solve(
+            prob, Tsit5(); p = InitializedFunctorParams(a), saveat = [1.0],
+            abstol = 1.0e-10, reltol = 1.0e-10,
+        ).u[end]
+    )
+    @test only(Zygote.gradient(loss_auto, [0.7])) ≈ expected rtol = 1.0e-6
+    loss_gauss = a -> sum(
+        solve(
+            prob, Tsit5(); p = InitializedFunctorParams(a), saveat = [1.0],
+            abstol = 1.0e-10, reltol = 1.0e-10,
+            sensealg = GaussAdjoint(autojacvec = ZygoteVJP()),
+        ).u[end]
+    )
+    @test only(Zygote.gradient(loss_gauss, [0.7])) ≈ expected rtol = 1.0e-6
+end
+
+@testset "Continuous adjoint initialized tunable-only parameters" begin
+    f = ODEFunction(
+        (du, u, p, t) -> (du .= (-p.a[1]) .* u; nothing);
+        sys = MixedInitializationSystem(),
+        initialization_data = fixed_initialization_data(prob -> [2.0], 1),
+    )
+    p0 = InitializedTunableOnlyParams([0.7])
+    prob = ODEProblem(f, [0.0], (0.0, 1.0), p0)
+    loss = θ -> sum(
+        solve(
+            prob, Tsit5(); p = SS.replace(SS.Tunable(), p0, θ), saveat = [1.0],
+            abstol = 1.0e-10, reltol = 1.0e-10,
+            sensealg = InterpolatingAdjoint(autojacvec = ReverseDiffVJP(true)),
+        ).u[end]
+    )
+    @test only(Zygote.gradient(loss, [0.7])) ≈ [-2.0 * exp(-0.7)] rtol = 1.0e-6
 end
 
 # u0 depends on parameters only through `initialization_eqs` (no remake u0(p) path).
