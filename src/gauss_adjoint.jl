@@ -63,7 +63,7 @@ end
 
 # The largest gap among the steps overlapping `interval`: a step can be clipped by an
 # end point or a `tstop`.
-function gauss_max_step(ts, interval = (first(ts), last(ts)))
+function gauss_max_step(ts, interval)
     rev = last(ts) < first(ts)
     t0, t1 = rev ? reverse(minmax(interval...)) : minmax(interval...)
     lo = max(searchsortedlast(ts, t0; rev), firstindex(ts))
@@ -87,11 +87,27 @@ function gauss_replay_stepkw(sol, forward_stepkw, interval, prev_cpsol = nothing
             dt = get(() -> get(sol.prob.kwargs, :dt, nothing), kw, :dt)
             dt === nothing || iszero(dt) || return (; kw..., dt)
         end
+        if !sol.dense && hasproperty(sol, :stats) && hasproperty(sol.stats, :naccept)
+            ts = current_time(sol)
+            t0, t1 = sol.prob.tspan
+            naccept = sol.stats.naccept
+            if naccept > 0 && !isempty(ts) && first(ts) == t0 && last(ts) == t1
+                mean_dt = abs(t1 - t0) / naccept
+                problem_dt = get(sol.prob.kwargs, :dt, nothing)
+                dt = problem_dt === nothing || iszero(problem_dt) ?
+                    mean_dt : min(abs(problem_dt), mean_dt)
+                dt > zero(dt) && return (; kw..., dt)
+            end
+        end
     end
     prev_cpsol === nothing && return kw
     ts = current_time(prev_cpsol)
-    gap = length(ts) > 1 ? gauss_max_step(ts) : zero(eltype(ts))
-    return iszero(gap) ? kw : (; kw..., dt = gap)
+    length(ts) > 1 || return kw
+    for i in lastindex(ts):-1:(firstindex(ts) + 1)
+        gap = abs(ts[i] - ts[i - 1])
+        gap > zero(gap) && return (; kw..., dt = gap)
+    end
+    return kw
 end
 
 function ODEGaussAdjointSensitivityFunction(

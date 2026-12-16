@@ -149,6 +149,24 @@ end
     end
 end
 
+@testset "Parameter gradients from sparse fixed-step Gauss replay" begin
+    f(du, u, p, t) = (du .= p .* u .* max(0, 1 - 2t)^2)
+    prob = ODEProblem(
+        f, [1.0], (0.0, 1.0), [12.0]; adaptive = false, dt = 0.5, tstops = [0.99, 1.0]
+    )
+    checkpoints = [0.0, 0.5, 1.0]
+    sol = solve(prob, DP5(); dt = 0.001, saveat = checkpoints, save_everystep = false)
+    @test sol.t == checkpoints
+    dgdu(out, u, p, t, i) = fill!(out, 1.0)
+    @testset "$Adjoint" for Adjoint in (GaussAdjoint, GaussKronrodAdjoint)
+        _, dp = adjoint_sensitivities(
+            sol, DP5(); sensealg = Adjoint(checkpointing = true, autojacvec = false),
+            t = [1.0], dgdu_discrete = dgdu, checkpoints, abstol = 1.0e-10, reltol = 1.0e-10
+        )
+        @test only(dp) ≈ exp(2) / 6 rtol = 1.0e-8
+    end
+end
+
 @testset "Gauss checkpoint replay of a CVODE_BDF forward solution" begin
     f(du, u, p, t) = (du .= p .* u)
     tols = (; abstol = 1.0e-10, reltol = 1.0e-10)
