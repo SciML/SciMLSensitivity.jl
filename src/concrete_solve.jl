@@ -434,12 +434,37 @@ function _differential_init_seed(prob, du0)
     mm = prob.f.mass_matrix
     if mm isa UniformScaling
         return reshape(mm' * vec(du0), size(du0))
+    elseif mm isa Diagonal
+        return _diagonal_differential_init_seed(mm, du0)
+    elseif mm isa AbstractMatrix
+        return _matrix_differential_init_seed(mm, du0)
+    else
+        return du0
     end
-    mm isa AbstractMatrix || return du0
+end
+
+function _diagonal_differential_init_seed(mm::Diagonal, du0)
+    d = mm.diag
+    seed = similar(du0)
+    uflat = vec(du0)
+    sflat = vec(seed)
+    for i in eachindex(d)
+        di = d[i]
+        ui = uflat[i]
+        sflat[i] = iszero(di) ? zero(ui) : conj(di) * ui
+    end
+    return seed
+end
+
+function _matrix_differential_init_seed(mm::AbstractMatrix, du0)
     diff_idxs = findall(i -> any(!iszero, @view(mm[i, :])), axes(mm, 1))
+    if length(diff_idxs) == size(mm, 1)
+        return reshape(mm' * vec(du0), size(du0))
+    end
     seed = zero(du0)
     isempty(diff_idxs) && return seed
-    seed[diff_idxs] = mm[diff_idxs, diff_idxs]' * du0[diff_idxs]
+    block = @view mm[diff_idxs, diff_idxs]
+    seed[diff_idxs] = block' * du0[diff_idxs]
     return seed
 end
 

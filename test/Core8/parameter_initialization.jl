@@ -296,6 +296,67 @@ end
         [0.0, 0.0], (0.0, 1.0), [3.0],
     )
     @test SciMLSensitivity._differential_init_seed(dae_prob, [0.5, 3.0]) == [1.0, 0.0]
+    diag_entries = [2.0, 0.0, -4.0, 0.5]
+    diag_du0 = [0.5, 8.0, 0.25, 4.0]
+    diag_prob = ODEProblem(
+        ODEFunction(
+            (du, u, p, t) -> (du .= 0.0; nothing);
+            mass_matrix = Diagonal(diag_entries),
+        ),
+        zeros(4), (0.0, 1.0), [3.0],
+    )
+    @test SciMLSensitivity._differential_init_seed(diag_prob, diag_du0) ==
+        [1.0, 0.0, -1.0, 2.0]
+    diag_du0_row = reshape(diag_du0, 1, 4)
+    @test SciMLSensitivity._differential_init_seed(diag_prob, diag_du0_row) ==
+        reshape([1.0, 0.0, -1.0, 2.0], 1, 4)
+    complex_prob = ODEProblem(
+        ODEFunction(
+            (du, u, p, t) -> (du .= 0.0; nothing);
+            mass_matrix = Diagonal([2.0 + im, 0.0 + 0.0im]),
+        ),
+        zeros(ComplexF64, 2), (0.0, 1.0), [3.0],
+    )
+    @test SciMLSensitivity._differential_init_seed(
+        complex_prob, ComplexF64[0.5, 9.0]
+    ) == ComplexF64[1.0 - 0.5im, 0.0]
+    dense_prob = ODEProblem(
+        ODEFunction(
+            (du, u, p, t) -> (du .= 0.0; nothing);
+            mass_matrix = [1.0 2.0; 0.0 3.0],
+        ),
+        zeros(2), (0.0, 1.0), [3.0],
+    )
+    @test SciMLSensitivity._differential_init_seed(dense_prob, [0.5, 0.25]) == [0.5, 1.75]
+    block_prob = ODEProblem(
+        ODEFunction(
+            (du, u, p, t) -> (du .= 0.0; nothing);
+            mass_matrix = [0.0 0.0 0.0; 1.0 2.0 0.0; 0.0 3.0 4.0],
+        ),
+        zeros(3), (0.0, 1.0), [3.0],
+    )
+    @test SciMLSensitivity._differential_init_seed(block_prob, [9.0, 0.5, 0.25]) ==
+        [0.0, 1.75, 1.0]
+    n_diag = 4_000
+    big_diag = fill(2.0, n_diag)
+    big_diag[n_diag ÷ 2] = 0.0
+    big_du0 = fill(0.5, n_diag)
+    big_prob = ODEProblem(
+        ODEFunction(
+            (du, u, p, t) -> (du .= 0.0; nothing);
+            mass_matrix = Diagonal(big_diag),
+        ),
+        zeros(n_diag), (0.0, 1.0),
+    )
+    SciMLSensitivity._differential_init_seed(big_prob, big_du0)
+    SciMLSensitivity._differential_init_seed(big_prob, big_du0)
+    big_seed = SciMLSensitivity._differential_init_seed(big_prob, big_du0)
+    @test big_seed[1] == 1.0
+    @test big_seed[n_diag ÷ 2] == 0.0
+    @test big_seed[n_diag] == 1.0
+    @test size(big_seed) == size(big_du0)
+    diag_alloc = @allocated SciMLSensitivity._differential_init_seed(big_prob, big_du0)
+    @test diag_alloc < (n_diag * n_diag * sizeof(Float64)) ÷ 100
 end
 
 @testset "Continuous adjoint initialized functor parameters" begin
