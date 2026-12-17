@@ -1,5 +1,5 @@
 using Lux, ComponentArrays, SciMLSensitivity, DiffEqCallbacks, OrdinaryDiffEq, Test # , Plots
-using Optimization, OptimizationOptimisers, Zygote, Random
+using Optimization, OptimizationOptimisers, Zygote, StableRNGs
 using Optimisers: Adam
 
 u0 = Float32[2.0; 0.0]
@@ -19,7 +19,7 @@ t = range(tspan[1], tspan[2], length = datasize)
 prob = ODEProblem(trueODEfunc, u0, tspan)
 ode_data = Array(solve(prob, Tsit5(), callback = cb_, saveat = t))
 dudt2 = Chain(Dense(2, 50, tanh), Dense(50, 2))
-ps, st = Lux.setup(Random.default_rng(), dudt2)
+ps, st = Lux.setup(StableRNG(1234), dudt2)
 ps = ComponentArray(ps)
 
 function dudt(du, u, p, t)
