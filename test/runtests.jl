@@ -66,7 +66,6 @@ run_tests(;
         "Core3" => function ()
             return @testset "Core 3" begin
                 @time @safetestset "Default DiffEq Alg" include("Core3/default_alg_diff.jl")
-                @time @safetestset "Adjoint Sensitivity" include("Core3/adjoint.jl")
                 @time @safetestset "DAEProblem Adjoint Sensitivity" include("Core3/dae_adjoint.jl")
                 @time @safetestset "automatic sensealg choice" include("Core3/automatic_sensealg_choice.jl")
                 @time @safetestset "GaussAdjoint ZygoteVJP In-Place" include("Core3/gauss_zygote_inplace.jl")
@@ -127,14 +126,27 @@ run_tests(;
             return @testset "Core 8" begin
                 @time @safetestset "Adjoints through NonlinearProblem" include("Core8/parameter_initialization.jl")
                 @time @safetestset "NLLS stationarity adjoint" include("Core8/nlls_adjoint.jl")
-                @time @safetestset "Initialization with MTK" include("Core8/desauty_dae_mwe.jl")
-                @time @safetestset "MTK Forward Mode" include("Core8/mtk.jl")
                 @time @safetestset "Gauss checkpoint cursor" include("Core8/gauss_checkpoint_cursor.jl")
-                @time @safetestset "Observed parameter cotangent" include("Core8/observed_parameter.jl")
-                @time @safetestset "Nonlinear observed parameter cotangent" include("Core8/nonlinear_observed_parameter.jl")
-                @time @safetestset "MTK Events Adjoint" include("Core8/mtk_events.jl")
-                @time @safetestset "SCCNonlinearProblem" include("Core8/scc_nonlinearsolve.jl")
-                @time @safetestset "EnzymeVJP Repeated Adjoint" include("Core8/enzyme_vjp_repeated_adjoint.jl")
+            end
+        end,
+        "Core11" => function ()
+            return @testset "Core 11" begin
+                @time @safetestset "Adjoint Sensitivity" include("Core11/adjoint.jl")
+            end
+        end,
+        "Core12" => function ()
+            return @testset "Core 12" begin
+                @time @safetestset "Initialization with MTK" include("Core12/desauty_dae_mwe.jl")
+                @time @safetestset "MTK Forward Mode" include("Core12/mtk.jl")
+            end
+        end,
+        "Core13" => function ()
+            return @testset "Core 13" begin
+                @time @safetestset "Observed parameter cotangent" include("Core13/observed_parameter.jl")
+                @time @safetestset "Nonlinear observed parameter cotangent" include("Core13/nonlinear_observed_parameter.jl")
+                @time @safetestset "MTK Events Adjoint" include("Core13/mtk_events.jl")
+                @time @safetestset "SCCNonlinearProblem" include("Core13/scc_nonlinearsolve.jl")
+                @time @safetestset "EnzymeVJP Repeated Adjoint" include("Core13/enzyme_vjp_repeated_adjoint.jl")
             end
         end,
         "SDE1" => function ()
@@ -194,7 +206,7 @@ run_tests(;
     end,
     all = [
         "Core1", "Core2", "Core3", "Core4", "Core5", "Core6", "Core7", "Core8",
-        "Core9", "Core10", "SDE1", "SDE2", "SDE3",
+        "Core9", "Core10", "Core11", "Core12", "Core13", "SDE1", "SDE2", "SDE3",
     ],
-    umbrellas = Dict("Downstream" => ["Core1", "Core9", "Core10", "Core3"]),
+    umbrellas = Dict("Downstream" => ["Core1", "Core9", "Core10", "Core3", "Core11"]),
 )
