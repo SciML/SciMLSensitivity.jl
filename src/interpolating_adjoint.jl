@@ -23,13 +23,14 @@ mutable struct CheckpointSolution{S, I, T, T2, N}
     cursor::Int # sol.prob.tspan = intervals[cursor]
     tols::T
     tstops::T2 # for callbacks
-    noise::N # private deepcopy of sol.W for SDE/RODE re-solves (nothing for ODE)
+    noise::N # recorded noise for SDE/RODE re-solves (nothing for ODE)
 end
 
-# Build the forward-noise process used to re-solve a checkpoint interval from the
-# recorded forward noise `source`. `NoiseWrapper` only *reads* its source (it
-# interpolates it and pushes onto its own buffers), so wrapping the forward
-# `sol.W` directly does not mutate it — no `deepcopy` of the noise is needed.
+checkpoint_noise_source(source) = source
+
+# NoiseWrapper interpolates through its source, which can cache off-grid samples.
+checkpoint_noise_source(source::DiffEqNoiseProcess.NoiseProcess) = deepcopy(source)
+
 function checkpoint_forwardnoise(source, idx)
     if source isa DiffEqNoiseProcess.NoiseProcess
         return DiffEqNoiseProcess.NoiseWrapper(source, indx = idx, reset = true)
@@ -45,7 +46,7 @@ function ODEInterpolatingAdjointSensitivityFunction(
         f, alg,
         checkpoints, tols, tstops = nothing;
         noiseterm = false,
-        tspan = reverse(sol.prob.tspan)
+        tspan = reverse(sol.prob.tspan), checkpoint_noise = nothing
     )
     checkpointing = ischeckpointing(sensealg, sol)
     (checkpointing && checkpoints === nothing) &&
@@ -58,30 +59,26 @@ function ODEInterpolatingAdjointSensitivityFunction(
         cursor = lastindex(intervals)
         interval = intervals[cursor]
 
-        checkpoint_noise = nothing
         if sol.prob isa Union{SDEProblem, RODEProblem}
-            # Re-solve each checkpoint interval driven by the recorded forward
-            # noise so the reverse adjoint steps on the forward grid. The forward
-            # noise `sol.W` is cached on the CheckpointSolution and reused for
-            # every interval; `checkpoint_forwardnoise` wraps it read-only (no
-            # `deepcopy`, no mutation of the user's solution).
-            checkpoint_noise = sol.W
-            idx1 = searchsortedfirst(
-                checkpoint_noise.t, interval[1] - 1000eps(interval[1])
-            )
-            forwardnoise = checkpoint_forwardnoise(checkpoint_noise, idx1)
+            if checkpoint_noise === nothing
+                checkpoint_noise = checkpoint_noise_source(sol.W)
+            end
+            start = interval[1] - 1000eps(interval[1])
+            idx_noise = searchsortedfirst(checkpoint_noise.t, start)
+            forwardnoise = checkpoint_forwardnoise(checkpoint_noise, idx_noise)
             dt = choose_dt(
-                (checkpoint_noise.t[idx1] - checkpoint_noise.t[idx1 + 1]),
+                (checkpoint_noise.t[idx_noise] - checkpoint_noise.t[idx_noise + 1]),
                 checkpoint_noise.t, interval
             )
 
             _ts = current_time(sol)
+            idx_sol = searchsortedfirst(_ts, start)
             cpsol = solve(
                 remake(
                     sol.prob, tspan = interval, u0 = sol(interval[1]),
                     noise = forwardnoise
                 ),
-                sol.alg, save_noise = false; dt, tstops = _ts[idx1:end],
+                sol.alg, save_noise = false; dt, tstops = _ts[idx_sol:end],
                 wrap = Val(false), tols...
             )
         else
@@ -219,13 +216,6 @@ function split_states(
                     sol(y, interval[1])
                 end
                 if sol.prob isa Union{SDEProblem, RODEProblem}
-                    # Re-integrate this checkpoint interval driven by the recorded
-                    # forward noise so the reverse adjoint steps on the forward
-                    # grid. The noise comes from the single private copy made in
-                    # the constructor (`checkpoint_sol.noise`), reused across every
-                    # cursor move — so each move is O(interval), not the former
-                    # per-step O(N) `deepcopy(sol)` that made the reverse pass
-                    # O(N^2) and hung large RODE/SDE problems.
                     _ts = current_time(sol)
                     idx1 = searchsortedfirst(_ts, interval[1] - 100eps(interval[1]))
                     idx2 = searchsortedfirst(_ts, interval[2] + 100eps(interval[2]))
@@ -529,13 +519,15 @@ end
     λ = one(eltype(u0)) .* similar(p, len)
     λ .= false
 
+    # Drift and diffusion replay share the same off-grid noise samples.
+    checkpoint_noise = ischeckpointing(sensealg, sol) ? checkpoint_noise_source(sol.W) : nothing
     sense_drift = ODEInterpolatingAdjointSensitivityFunction(
         g, sensealg, discrete, sol,
         dgdu_continuous,
         dgdp_continuous, _despecialized_f(sol.prob.f),
         alg, checkpoints,
         (; reltol, abstol);
-        tspan
+        tspan, checkpoint_noise
     )
 
     diffusion_function = ODEFunction{isinplace(sol.prob), true}(
@@ -550,7 +542,7 @@ end
         diffusion_function,
         alg, checkpoints,
         (; reltol, abstol);
-        tspan,
+        tspan, checkpoint_noise,
         noiseterm = true
     )
 
@@ -598,8 +590,8 @@ end
     )
 
     # replicated noise
-    _sol = deepcopy(sol)
-    backwardnoise = reverse(_sol.W)
+    source = checkpoint_noise === nothing ? sol.W : checkpoint_noise
+    backwardnoise = reverse(deepcopy(source))
 
     if SciMLBase.is_diagonal_noise(sol.prob) && sol.W.u[end] isa Number
         # scalar noise case
@@ -740,8 +732,8 @@ end
     rodefun = RODEFunction(sense, mass_matrix = mm, jac_prototype = adjoint_jac_prototype)
 
     # replicated noise
-    _sol = deepcopy(sol)
-    backwardnoise = reverse(_sol.W)
+    source = sense.checkpoint_sol === nothing ? sol.W : sense.checkpoint_sol.noise
+    backwardnoise = reverse(deepcopy(source))
     # make sure noise grid starts at correct time values, e.g., if sol.W.t is longer than sol.t
     tspan[1] != backwardnoise.t[1] &&
         reinit!(backwardnoise, backwardnoise.t[2] - backwardnoise.t[1], t0 = tspan[1])

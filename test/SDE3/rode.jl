@@ -723,3 +723,45 @@ end
     @test length(soli.W.t) == W_len_before
     @test soli.W.W[end] == W_last_before
 end
+
+@testset "Checkpointed RODE replay preserves saved noise" begin
+    function replay_drift!(du, u, p, t, W)
+        du[1] = p[1] * W[1]
+        return nothing
+    end
+    terminal_gradient!(out, u, p, t, i) = fill!(out, 1.0)
+
+    dt = 1 / 32
+    tspan = (0.0, 4dt)
+    prob = RODEProblem(replay_drift!, [1.0], tspan, [1.5])
+    sol = solve(prob, RandomEM(); dt, save_noise = true, dense = true, seed = 12345)
+
+    @test sol.W isa NoiseProcess
+    @test sol.W.save_everystep
+    # Inserting a midpoint in the noise grid makes the checkpoint re-solve
+    # query additional off-grid times without changing the saved state grid.
+    sol.W(tspan[2] - dt / 2)
+    @test sol.W.t != sol.t
+    saved_t, saved_W, saved_Z = deepcopy((sol.W.t, sol.W.W, sol.W.Z))
+
+    function terminal_adjoint(sensealg; kwargs...)
+        return adjoint_sensitivities(
+            sol, RandomEM(); t = [tspan[2]], dgdu_discrete = terminal_gradient!,
+            sensealg, dt, adaptive = false, kwargs...
+        )
+    end
+    dense_du0, dense_dp = terminal_adjoint(
+        InterpolatingAdjoint(autojacvec = ReverseDiffVJP())
+    )
+    checkpointed = InterpolatingAdjoint(checkpointing = true, autojacvec = ReverseDiffVJP())
+    checkpoints = [0.0, 2dt, 4dt]
+    for _ in 1:2
+        du0, dp = terminal_adjoint(checkpointed; checkpoints)
+        @test du0 ≈ dense_du0
+        @test dp ≈ dense_dp
+        @test sol.W.save_everystep
+        @test sol.W.t == saved_t
+        @test sol.W.W == saved_W
+        @test sol.W.Z == saved_Z
+    end
+end
