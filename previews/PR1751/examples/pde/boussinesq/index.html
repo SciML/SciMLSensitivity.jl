@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>- · SciMLSensitivity.jl</title><meta name="title" content="- · SciMLSensitivity.jl"/><meta property="og:title" content="- · SciMLSensitivity.jl"/><meta property="twitter:title" content="- · SciMLSensitivity.jl"/><meta name="description" content="Documentation for SciMLSensitivity.jl."/><meta property="og:description" content="Documentation for SciMLSensitivity.jl."/><meta property="twitter:description" content="Documentation for SciMLSensitivity.jl."/><meta property="og:url" content="https://docs.sciml.ai/SciMLSensitivity/stable/examples/pde/boussinesq/"/><meta property="twitter:url" content="https://docs.sciml.ai/SciMLSensitivity/stable/examples/pde/boussinesq/"/><link rel="canonical" href="https://docs.sciml.ai/SciMLSensitivity/stable/examples/pde/boussinesq/"/><script data-outdated-warner src="../../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../../assets/documenter.js"></script><script src="../../../search_index.js"></script><script src="../../../siteinfo.js"></script><script src="../../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../../assets/themeswap.js"></script><link href="../../../assets/favicon.ico" rel="icon" type="image/x-icon"/></head><body><div id="documenter"><nav class="docs-sidebar"><a class="docs-logo" href="../../../"><img src="../../../assets/logo.png" alt="SciMLSensitivity.jl logo"/></a><div class="docs-package-name"><span class="docs-autofit"><a href="../../../">SciMLSensitivity.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../../">SciMLSensitivity: Automatic Differentiation and Adjoints for (Differential) Equation Solvers</a></li><li><a class="tocitem" href="../../../getting_started/">Getting Started with SciMLSensitivity: Differentiating ODE Solutions</a></li><li><span class="tocitem">Tutorials</span><ul><li><a class="tocitem" href="../../../tutorials/parameter_estimation_ode/">Parameter Estimation of Ordinary Differential Equations</a></li><li><a class="tocitem" href="../../../tutorials/direct_sensitivity/">Direct Sensitivity Analysis Functionality</a></li><li><a class="tocitem" href="../../../tutorials/adjoint_continuous_functional/">Adjoint Sensitivity Analysis of Continuous Functionals</a></li><li><a class="tocitem" href="../../../tutorials/data_parallel/">Data-Parallel Multithreaded, Distributed, and Multi-GPU Batching</a></li><li><a class="tocitem" href="../../../tutorials/chaotic_ode/">Sensitivity analysis for chaotic systems (shadowing methods)</a></li><li><input class="collapse-toggle" id="menuitem-3-6" type="checkbox"/><label class="tocitem" for="menuitem-3-6"><span class="docs-label">Training Techniques and Tips</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../../tutorials/training_tips/local_minima/">Strategies to Avoid Local Minima</a></li><li><a class="tocitem" href="../../../tutorials/training_tips/divergence/">Handling Divergent and Unstable Trajectories</a></li><li><a class="tocitem" href="../../../tutorials/training_tips/multiple_nn/">Simultaneous Fitting of Multiple Neural Networks</a></li></ul></li></ul></li><li><a class="tocitem" href="../../../faq/">Frequently Asked Questions (FAQ)</a></li><li><span class="tocitem">Examples</span><ul><li><input class="collapse-toggle" id="menuitem-5-1" type="checkbox"/><label class="tocitem" for="menuitem-5-1"><span class="docs-label">Ordinary Differential Equations (ODEs)</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../ode/exogenous_input/">Handling Exogenous Input Signals</a></li><li><a class="tocitem" href="../../ode/prediction_error_method/">Prediction error method (PEM)</a></li><li><a class="tocitem" href="../../ode/second_order_adjoints/">Newton and Hessian-Free Newton-Krylov with Second Order Adjoint Sensitivity Analysis</a></li><li><a class="tocitem" href="../../ode/second_order_neural/">Neural Second Order Ordinary Differential Equation</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-2" type="checkbox"/><label class="tocitem" for="menuitem-5-2"><span class="docs-label">Neural Ordinary Differential Equations (Neural ODE)</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../neural_ode/simplechains/">Faster Neural Ordinary Differential Equations with SimpleChains</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-3" type="checkbox"/><label class="tocitem" for="menuitem-5-3"><span class="docs-label">Stochastic Differential Equations (SDEs)</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../sde/optimization_sde/">Optimization of Stochastic Differential Equations</a></li><li><a class="tocitem" href="../../sde/SDE_control/">Controlling Stochastic Differential Equations</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-4" type="checkbox"/><label class="tocitem" for="menuitem-5-4"><span class="docs-label">Delay Differential Equations (DDEs)</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../dde/delay_diffeq/">Delay Differential Equations</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-5" type="checkbox"/><label class="tocitem" for="menuitem-5-5"><span class="docs-label">Partial Differential Equations (PDEs)</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../pde_constrained/">Partial Differential Equation (PDE) Constrained Optimization</a></li><li><a class="tocitem" href="../brusselator/">Learning Nonlinear Reaction Dynamics in the 2D Brusselator PDE Using Universal Differential Equations</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-6" type="checkbox"/><label class="tocitem" for="menuitem-5-6"><span class="docs-label">Hybrid and Jump Equations</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../hybrid_jump/hybrid_diffeq/">Training Neural Networks in Hybrid Differential Equations</a></li><li><a class="tocitem" href="../../hybrid_jump/bouncing_ball/">Bouncing Ball Hybrid ODE Optimization</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-7" type="checkbox"/><label class="tocitem" for="menuitem-5-7"><span class="docs-label">Bayesian Estimation</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../bayesian/turing_bayesian/">Bayesian Estimation of Differential Equations with Probabilistic Programming</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-5-8" type="checkbox"/><label class="tocitem" for="menuitem-5-8"><span class="docs-label">Optimal and Model Predictive Control</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../optimal_control/optimal_control/">Solving Optimal Control Problems with Universal Differential Equations</a></li><li><a class="tocitem" href="../../optimal_control/feedback_control/">Universal Differential Equations for Neural Feedback Control</a></li></ul></li></ul></li><li><span class="tocitem">Manual and APIs</span><ul><li><a class="tocitem" href="../../../manual/differential_equation_sensitivities/">Sensitivity Algorithms for Differential Equations with Automatic Differentiation (AD)</a></li><li><a class="tocitem" href="../../../manual/nonlinear_solve_sensitivities/">Sensitivity Algorithms for Nonlinear Problems with Automatic Differentiation (AD)</a></li><li><a class="tocitem" href="../../../manual/optimization_sensitivities/">Sensitivity Algorithms for Optimization Problems</a></li><li><a class="tocitem" href="../../../manual/direct_forward_sensitivity/">Direct Forward Sensitivity Analysis of ODEs</a></li><li><a class="tocitem" href="../../../manual/direct_adjoint_sensitivities/">Direct Adjoint Sensitivities of Differential Equations</a></li><li><a class="tocitem" href="../../../manual/internals/">Developer Internals</a></li></ul></li><li><a class="tocitem" href="../../../Benchmark/">Benchmarks</a></li><li><a class="tocitem" href="../../../sensitivity_math/">Sensitivity Math Details</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li class="is-active"><a href>-</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>-</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/SciML/SciMLSensitivity.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/SciML/SciMLSensitivity.jl/blob/master/docs/src/examples/pde/boussinesq.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h2 id="Discovering-Unknown-Closure-Term-for-Approximated-Boussinesq-Equation-using-Universal-Partial-Differential-Equations"><a class="docs-heading-anchor" href="#Discovering-Unknown-Closure-Term-for-Approximated-Boussinesq-Equation-using-Universal-Partial-Differential-Equations">Discovering Unknown Closure Term for Approximated Boussinesq Equation using Universal Partial Differential Equations</a><a id="Discovering-Unknown-Closure-Term-for-Approximated-Boussinesq-Equation-using-Universal-Partial-Differential-Equations-1"></a><a class="docs-heading-anchor-permalink" href="#Discovering-Unknown-Closure-Term-for-Approximated-Boussinesq-Equation-using-Universal-Partial-Differential-Equations" title="Permalink"></a></h2><h2 id="Introduction"><a class="docs-heading-anchor" href="#Introduction">Introduction</a><a id="Introduction-1"></a><a class="docs-heading-anchor-permalink" href="#Introduction" title="Permalink"></a></h2><p>The Boussinesq equations, which are derived from simplifying incompressible Navier-Stokes equations, are often used in climate modelling. In this documentation, we solve the <strong>Universal Partial Differential Equation (UPDE)</strong> by training a neural network with generated data to discover the unknown function in the UPDE, instead of a conventional approach, which is to manually approximate the function by physical laws.</p><h2 id="The-Approximated-Boussinesq-Equation-without-Closure"><a class="docs-heading-anchor" href="#The-Approximated-Boussinesq-Equation-without-Closure">The Approximated Boussinesq Equation without Closure</a><a id="The-Approximated-Boussinesq-Equation-without-Closure-1"></a><a class="docs-heading-anchor-permalink" href="#The-Approximated-Boussinesq-Equation-without-Closure" title="Permalink"></a></h2><p>By an approximation of Boussinesq equations, we obtain a local advection-diffusion equation describing the evolution of the horizontally-averaged temperature <span>$\overline{T}$</span>:</p><p class="math-container">\[\frac{\partial \overline{T}}{\partial t} + \frac{\partial \overline{wT}}{\partial z} = \kappa \frac{\partial^2 \overline{T}}{\partial z^2}\]</p><p>where <span>$\overline{T}(z, t)$</span> is the horizontally-averaged temperature, <span>$\kappa$</span> is the thermal diffusivity, and <span>$\overline{wT}$</span> is the horizontal average temperature flux in the vertical direction.</p><p>Since <span>$\overline{wT}$</span> is unknown, this one-dimensional approximating system is not closed. Instead of closing the system manually by determining an approximating <span>$\overline{wT}$</span> from ad-hoc models, physical reasoning and scaling laws, we can use an UDE-automated approach to approximate <span>$\overline{wT}$</span> from data. We let </p><p class="math-container">\[\overline{wT} = {U}_\theta \left( \mathbf{P}, \overline{T}, \frac{\partial \overline{T}}{\partial z} \right)\]</p><p>where <span>$P$</span> are the physical parameters, <span>$\overline{T}$</span> is the averaged temperature, and <span>$\frac{\partial \overline{T}}{\partial z}$</span> is its gradient.</p><h2 id="Generating-Data-for-Training"><a class="docs-heading-anchor" href="#Generating-Data-for-Training">Generating Data for Training</a><a id="Generating-Data-for-Training-1"></a><a class="docs-heading-anchor-permalink" href="#Generating-Data-for-Training" title="Permalink"></a></h2><p>To train the neural network, we can generate data using the function: </p><p class="math-container">\[\overline{wT} = {cos(sin(T^3)) + sin(cos(T^2))}\]</p><p>with <span>$N$</span> spatial points discretized by a finite difference method, with the time domain <span>$t \in [0,1.5]$</span> and Neumann zero-flux boundary conditions, meaning <span>$\frac{\partial \overline{T}}{\partial z} = 0$</span> at the edges.</p><pre><code class="nohighlight hljs">using OrdinaryDiffEq, SciMLSensitivity
+using SciMLBase: successful_retcode
+using Lux, Optimization, OptimizationOptimisers, ComponentArrays
+using Random, Statistics, LinearAlgebra, Plots
+
+const N = 32
+const L = 1.0f0
+const dx = L / N
+const κ = 0.01f0
+const tspan = (0.0f0, 1.5f0)
+
+function true_flux_closure(T)
+    cos(sin(T^3)) + sin(cos(T^2))
+end
+
+function boussinesq_pde!(du, u, p, t, flux_model)
+    wT = flux_model(u, p)
+    
+    for i in 2:N-1
+        diffusion = κ * (u[i+1] - 2u[i] + u[i-1]) / (dx^2)
+        advection = (wT[i+1] - wT[i-1]) / (2dx)
+        du[i] = diffusion - advection
+    end
+    
+    du[1] = κ * (2(u[2] - u[1])) / (dx^2) 
+    du[N] = κ * (2(u[N-1] - u[N])) / (dx^2)
+end
+
+u0 = Float32[exp(-(x-0.5)^2 / 0.1) for x in range(0, L, length=N)]
+
+function pde_true!(du, u, p, t)
+    wrapper(u_in, p_in) = true_flux_closure.(u_in)
+    boussinesq_pde!(du, u, p, t, wrapper)
+end
+
+prob_true = ODEProblem(pde_true!, u0, tspan)
+sol_true = solve(prob_true, Tsit5(), saveat=0.1)
+@assert successful_retcode(sol_true)
+training_data = Array(sol_true)</code></pre><h2 id="Neural-Network-Setup-and-Training"><a class="docs-heading-anchor" href="#Neural-Network-Setup-and-Training">Neural Network Setup and Training</a><a id="Neural-Network-Setup-and-Training-1"></a><a class="docs-heading-anchor-permalink" href="#Neural-Network-Setup-and-Training" title="Permalink"></a></h2><p>We train a neural network with two hidden layers, each of size 16, and with tanh activation functions against time snapshots sampled every 0.1 seconds from the true PDE. </p><pre><code class="nohighlight hljs">rng = Random.Xoshiro(42)
+nn = Lux.Chain(
+    Lux.Dense(1, 16, tanh),
+    Lux.Dense(16, 16, tanh),
+    Lux.Dense(16, 1)
+)
+p_nn, st = Lux.setup(rng, nn)
+
+function nn_closure(u, p)
+    u_in = reshape(u, 1, length(u))
+    pred = nn(u_in, p, st)[1]
+    
+    zero_in = reshape(u[1:1] .* 0, 1, 1)
+    offset = nn(zero_in, p, st)[1]
+    
+    return vec(pred .- offset)
+end
+
+function pde_ude!(du, u, p, t)
+    boussinesq_pde!(du, u, p, t, nn_closure)
+end
+
+prob_ude = ODEProblem(pde_ude!, u0, tspan, p_nn)</code></pre><p>The ADAM optimizer is used to fit the UPDE. Learning rate <span>$10^{−2}$</span> for 200 iterations and then ADAM with a learning rate of <span>$10^{−3}$</span> for 1000 iterations.</p><pre><code class="nohighlight hljs">function loss(p)
+    sol_pred = solve(prob_ude, Tsit5(), p = p, saveat = 0.1, 
+                     sensealg = InterpolatingAdjoint(autojacvec=ReverseDiffVJP(true)))
+    
+    if !successful_retcode(sol_pred)
+        return Inf
+    end
+    return mean(abs2, Array(sol_pred) .- training_data)
+end
+
+callback = function (p, l)
+    println(&quot;Current Loss: $l&quot;)
+    return false
+end
+
+adtype = Optimization.AutoZygote()
+optf = Optimization.OptimizationFunction((x, p) -&gt; loss(x), adtype)
+optprob = Optimization.OptimizationProblem(optf, ComponentVector(p_nn))
+@assert isfinite(loss(optprob.u0))
+
+res1 = Optimization.solve(optprob, OptimizationOptimisers.Adam(0.01), callback = callback, maxiters = 200)
+@assert isfinite(res1.objective)
+
+optprob2 = Optimization.OptimizationProblem(optf, res1.u)
+res2 = Optimization.solve(optprob2, OptimizationOptimisers.Adam(0.001), callback = callback, maxiters = 1000)
+
+println(&quot;Final Loss: &quot;, loss(res2.u))</code></pre><h2 id="Visualization"><a class="docs-heading-anchor" href="#Visualization">Visualization</a><a id="Visualization-1"></a><a class="docs-heading-anchor-permalink" href="#Visualization" title="Permalink"></a></h2><p>We can now compare the results by plotting the trained data and the ground truth data.</p><pre><code class="nohighlight hljs">final_prob = remake(prob_ude, p = res2.u)
+sol_final = solve(final_prob, Tsit5(), saveat = 0.1)
+
+p1 = plot(sol_true, color = :blue, alpha = 0.3, label = &quot;&quot;, title = &quot;Dynamics Reconstruction&quot;)
+plot!(p1, sol_final, color = :red, linestyle = :dash, alpha = 0.5, label = &quot;&quot;)
+plot!(p1, [], color = :blue, label = &quot;True Data&quot;)
+plot!(p1, [], color = :red, linestyle = :dash, label = &quot;Neural UDE&quot;)
+
+T_range = range(0.0, 1.0, length = 100)
+
+true_flux = true_flux_closure.(T_range)
+true_flux = true_flux .- true_flux_closure(0.0)
+
+learned_flux = [first(nn_closure([t], res2.u)) for t in T_range]
+
+p2 = plot(T_range, true_flux, label = &quot;True Physics (Centered)&quot;, 
+          lw = 3, color = :blue, alpha = 0.6,
+          title = &quot;Discovered Physical Law (wT)&quot;,
+          xlabel = &quot;Temperature (T)&quot;, ylabel = &quot;Flux (wT)&quot;)
+
+plot!(p2, T_range, learned_flux, label = &quot;Neural Network&quot;, 
+      linestyle = :dash, lw = 3, color = :red)
+
+display(plot(p1, p2, layout = (1,2), size = (900, 400)))</code></pre><h2 id="Results-and-Conclusion"><a class="docs-heading-anchor" href="#Results-and-Conclusion">Results and Conclusion</a><a id="Results-and-Conclusion-1"></a><a class="docs-heading-anchor-permalink" href="#Results-and-Conclusion" title="Permalink"></a></h2><p>After training the neural network, and comparing the predicted data to the actual ground truth, the low training loss shows that the neural network was able to accurately learn the unknown flux closure term <span>$\overline{wT}$</span> in the approximated Boussinesq equation.</p></article><nav class="docs-footer"><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Saturday 19 December 2026 09:45">Saturday 19 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
