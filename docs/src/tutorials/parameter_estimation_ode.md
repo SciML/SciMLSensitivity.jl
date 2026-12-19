@@ -115,8 +115,8 @@ For this first example, we do not yet include a neural network. We take
 function](https://docs.sciml.ai/SciMLSensitivity/stable/manual/differential_equation_sensitivities/)
 that takes the parameters and an initial condition and returns the solution of
 the differential equation. Next, we choose a loss function. Our goal will be to
-find parameters that make the Lotka-Volterra solution constant `x(t)=1`, so we
-define our loss as the squared distance from 1.
+keep both populations at 1. The loss sums the squared deviations of both
+components from 1 over all saved times.
 
 ```@example optode
 function loss(p)
@@ -126,8 +126,7 @@ function loss(p)
 end
 ```
 
-Lastly, we use the `Optimization.solve` function to train the parameters using `Adam` to
-arrive at parameters which optimize for our goal. `Optimization.solve` allows defining
+Lastly, we use `Optimization.solve` with `PolyOpt()` to minimize this loss. `Optimization.solve` allows defining
 a callback that will be called at each step of our training loop. It takes in
 the current parameter vector and the returns of the last call to the loss
 function. We will display the current loss and make a plot of the current
@@ -155,11 +154,13 @@ optprob = OPT.OptimizationProblem(optf, p)
 result_ode = OPT.solve(optprob, OPA.PolyOpt(); callback, maxiters = 1000)
 ```
 
-In just seconds we found parameters which give a relative loss of `1e-16`! We can
-get the final loss with `result_ode.minimum`, and get the optimal parameters
-with `result_ode.u`. For example, we can plot the final outcome and show
-that we solved the control problem and successfully found parameters to make the
-ODE solution constant:
+Inspect the final sum of squared deviations with `result_ode.objective` and
+the fitted parameters with `result_ode.u`. At the initial state `(1, 1)`, the
+two derivatives are `α - β` and `γ - δ`. Any parameters with `α = β` and
+`γ = δ` therefore keep both populations constant and give zero loss. The fit
+determines an equilibrium condition while leaving the two common rates free.
+
+Plot the trajectory for the fitted parameters:
 
 ```@example optode
 remade_solution = ODE.solve(ODE.remake(prob, p = result_ode.u), ODE.Tsit5(),
