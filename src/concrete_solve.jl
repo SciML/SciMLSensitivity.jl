@@ -1066,6 +1066,12 @@ function SciMLBase._concrete_solve_adjoint(
                 kwargs_init...
             )
         elseif prob isa ODEProblem
+            # `sol.prob` does not record the step settings passed to `solve`.
+            replaykw = if sensealg isa AbstractGAdjoint
+                (; forward_stepkw = kwargs_fwd[filter(in((:dt, :adaptive)), keys(kwargs_fwd))])
+            else
+                (;)
+            end
             du0,
                 dp = adjoint_sensitivities(
                 sol, alg, args...; t = ts,
@@ -1075,7 +1081,7 @@ function SciMLBase._concrete_solve_adjoint(
                 sensealg,
                 callback = cb2, no_start = !save_start && _prob.tspan[1] ∈ ts,
                 initializealg = BrownFullBasicInit(),
-                kwargs_init...
+                kwargs_init..., replaykw...
             )
         else
             du0,
