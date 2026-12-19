@@ -16,6 +16,7 @@ run_tests(;
         "Core1" => function ()
             return @testset "Core1" begin
                 @time @safetestset "Forward Sensitivity" include("Core1/forward.jl")
+                @time @safetestset "Stiff Forward Sensitivity" include("Core1/forward_stiff.jl")
                 @time @safetestset "Sparse Adjoint Sensitivity" include("Core1/sparse_adjoint.jl")
                 @time @safetestset "Adjoint Shapes" include("Core1/adjoint_shapes.jl")
                 @time @safetestset "Second Order Sensitivity" include("Core1/second_order.jl")
