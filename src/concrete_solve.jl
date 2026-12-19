@@ -645,11 +645,13 @@ function SciMLBase._concrete_solve_adjoint(
         throw(SciMLStructuresCompatibilityError())
     end
     # Remove saveat, etc. from kwargs since it's handled separately
-    # and letting it jump back in there can break the adjoint
+    # and letting it jump back in there can break the adjoint. The checkpoint
+    # re-solves inherit `_prob.kwargs` and need every step saved.
     kwargs_prob = NamedTuple(
         filter(
             x -> x[1] != :saveat && x[1] != :save_start &&
                 x[1] != :save_end && x[1] != :save_idxs &&
+                x[1] != :save_everystep && x[1] != :dense &&
                 (x[1] != :callback || _has_effective_callback(x[2])),
             prob.kwargs
         )
@@ -680,7 +682,7 @@ function SciMLBase._concrete_solve_adjoint(
     kwargs_adj = NamedTuple{
         Base.diff_names(
             Base._nt_names(values(kwargs)),
-            (:callback_adj, :callback)
+            (:callback_adj, :callback, :save_everystep, :dense)
         ),
     }(values(kwargs))
     isq = sensealg isa QuadratureAdjoint
@@ -777,10 +779,17 @@ function SciMLBase._concrete_solve_adjoint(
             saveat, wrap = Val(false), kwargs_fwd...
         )
     else
+        # The reverse pass and the `saveat` output interpolate this solution. Without
+        # `saveat`, `save_everystep = false` leaves a non-dense solution that the
+        # other adjoints checkpoint, which `QuadratureAdjoint` cannot do.
+        interp_keys = isq || !isempty(saveat) ? (:dense, :save_everystep) : (:dense,)
+        kwargs_interp = NamedTuple{
+            Base.diff_names(Base._nt_names(kwargs_fwd), interp_keys),
+        }(kwargs_fwd)
         sol = solve(
             _prob, alg, args...; initializealg = new_initializealg,
             save_noise = true, save_start = true,
-            save_end = true, wrap = Val(false), kwargs_fwd...
+            save_end = true, wrap = Val(false), kwargs_interp...
         )
     end
 
@@ -819,6 +828,16 @@ function SciMLBase._concrete_solve_adjoint(
         no_start = !save_start
         no_end = !save_end
         sol_idxs = 1:length(sol.u)
+        if isq && !get(kwargs, :save_everystep, true)
+            # Return the end points and the event saves, not the internal steps
+            t = current_time(sol)
+            cbs = cb === nothing ? () : (cb.discrete_callbacks..., cb.continuous_callbacks...)
+            save_before = any(c -> c.save_positions[1], cbs)
+            sol_idxs = filter(sol_idxs) do i
+                i == 1 || i == length(t) || t[i] == t[i - 1] ||
+                    save_before && t[i] == t[i + 1]
+            end
+        end
         no_start && (sol_idxs = sol_idxs[2:end])
         no_end && (sol_idxs = sol_idxs[1:(end - 1)])
         only_end = length(sol_idxs) <= 1
