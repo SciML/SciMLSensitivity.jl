@@ -92,8 +92,11 @@ p2 = [1.01, 0.87]
         sensealg = InterpolatingAdjoint()
     )
 
+    # BacksolveAdjoint vs InterpolatingAdjoint parameter gradients differ by O(dtscalar)
+    # discretization error (median ~8.2e-5, max ~5.0e-4 over seeds 1:200).
+    interp_p_rtol = 1.0e-3
     @test isapprox(res_sde_u0, res_sde_u02, rtol = 1.0e-4)
-    @test isapprox(res_sde_p, res_sde_p2, rtol = 1.0e-4)
+    @test isapprox(res_sde_p, res_sde_p2, rtol = interp_p_rtol)
 
     @show res_sde_u02, res_sde_p2
 
@@ -106,7 +109,7 @@ p2 = [1.01, 0.87]
     )
 
     @test isapprox(res_sde_u0, res_sde_u02, rtol = 1.0e-4)
-    @test isapprox(res_sde_p, res_sde_p2, rtol = 1.0e-4)
+    @test isapprox(res_sde_p, res_sde_p2, rtol = interp_p_rtol)
 
     @show res_sde_u02, res_sde_p2
 
@@ -119,7 +122,7 @@ p2 = [1.01, 0.87]
     )
 
     @test isapprox(res_sde_u0, res_sde_u02, rtol = 1.0e-4)
-    @test isapprox(res_sde_p, res_sde_p2, rtol = 1.0e-4)
+    @test isapprox(res_sde_p, res_sde_p2, rtol = interp_p_rtol)
 
     @show res_sde_u02, res_sde_p2
 
@@ -143,7 +146,7 @@ p2 = [1.01, 0.87]
     @show true_grads
 
     @test isapprox(res_sde_u0, res_sde_u02, rtol = 1.0e-4)
-    @test isapprox(res_sde_p, res_sde_p2, rtol = 1.0e-4)
+    @test isapprox(res_sde_p, res_sde_p2, rtol = interp_p_rtol)
     @test isapprox(true_grads[2], res_sde_p', atol = 1.0e-4)
     @test isapprox(true_grads[1], res_sde_u0, rtol = 1.0e-4)
     @test isapprox(true_grads[2], res_sde_p2', atol = 1.0e-4)
