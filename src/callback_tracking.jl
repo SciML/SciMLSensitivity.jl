@@ -150,6 +150,10 @@ function tracked_event_times(cb::ContinuousCallback)
     return [cb.affect!.event_times; cb.affect_neg!.event_times]
 end
 
+function tracked_event_times(cb::Union{DiscreteCallback, VectorContinuousCallback})
+    return tracked_event_times(cb.affect!)
+end
+
 function _track_callback(cb::DiscreteCallback, t, u, p, sensealg)
     correction = ImplicitCorrection(cb, t, u, p, sensealg)
     return DiscreteCallback(
@@ -412,11 +416,7 @@ function _setup_reverse_callbacks(
     cb_sensealg = setvjp(sensealg, cb_autojacvec)
 
     # event times
-    times = if cb isa ContinuousCallback
-        tracked_event_times(cb)
-    else
-        cb.affect!.event_times
-    end
+    times = tracked_event_times(cb)
 
     # precompute w and wp to generate a tape
     event_diffcache = (
