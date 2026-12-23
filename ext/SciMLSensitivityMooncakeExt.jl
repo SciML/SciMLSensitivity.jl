@@ -43,11 +43,11 @@ end
 # into the rrule when the user is differentiating with Mooncake. The default
 # (Zygote-based) implementation lives in src/concrete_solve.jl.
 function _init_originator_gradient(
-        ::SciMLBase.MooncakeOriginator, f, tunables,
+        ::SciMLBase.MooncakeOriginator, f, args...,
     )
-    rule = Mooncake.build_rrule(f, tunables)
-    _, (_, igs) = Mooncake.value_and_gradient!!(rule, f, tunables)
-    return igs
+    rule = Mooncake.build_rrule(f, args...)
+    _, gradient = Mooncake.value_and_gradient!!(rule, f, args...)
+    return Base.tail(gradient)
 end
 
 function get_paramjac_config(::MooncakeLoaded, ::MooncakeVJP, pf, p, f, y, _t)

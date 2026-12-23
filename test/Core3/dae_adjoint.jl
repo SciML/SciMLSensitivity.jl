@@ -1,6 +1,7 @@
 using OrdinaryDiffEq, SciMLSensitivity, ForwardDiff, Zygote, SciMLBase, Test
 using OrdinaryDiffEqBDF: DFBDF, DImplicitEuler
 using OrdinaryDiffEqNonlinearSolve: BrownFullBasicInit
+import SymbolicIndexingInterface as SII
 
 # Fully implicit DAEProblem adjoints via the augmented adjoint DAE
 # (Cao, Li, Petzold & Serban, SIAM Journal on Scientific Computing 24(3), 2003).
@@ -373,4 +374,26 @@ end
     @test dp_default ≈ dp_dfbdf rtol = 1.0e-6
     loss(p) = sum(sum(abs2, u) / 2 for u in solve(remake(prob; p); saveat = ts, sensealg, kw...).u)
     @test Zygote.gradient(loss, p)[1] ≈ ForwardDiff.gradient(loss, p) rtol = 1.0e-5
+end
+
+@testset "initialization data with a state map, with and without differential_vars" begin
+    function decay_dae!(res, du, u, p, t)
+        res[1] = du[1] + p[1] * t * u[1]
+        res[2] = u[2] - u[1]
+        return nothing
+    end
+    initprob = SciMLBase.NonlinearProblem((u, p) -> u, nothing, [1.0, 1.0])
+    initdata = SciMLBase.OverrideInitData(
+        initprob, nothing, SII.parameter_values, nothing
+    )
+    f = DAEFunction(decay_dae!; initialization_data = initdata)
+    p = [0.7]
+    for differential_vars in (nothing, [true, false])
+        prob = DAEProblem(f, [0.0, 0.0], [1.0, 1.0], (0.0, 1.0), p; differential_vars)
+        loss(p) = solve(
+            prob, DFBDF(); p, saveat = [1.0], abstol = 1.0e-10, reltol = 1.0e-10,
+            sensealg = InterpolatingAdjoint(autojacvec = ReverseDiffVJP()),
+        ).u[end][1]
+        @test only(Zygote.gradient(loss, p)) ≈ [-exp(-p[1] / 2) / 2] rtol = 1.0e-6
+    end
 end
