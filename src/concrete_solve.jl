@@ -622,7 +622,6 @@ function SciMLBase._concrete_solve_adjoint(
             SciMLBase.AbstractDiscreteProblem,
             SciMLBase.AbstractDDEProblem,
             SciMLBase.AbstractSDDEProblem,
-            SciMLBase.AbstractDAEProblem,
         },
         alg, sensealg::Nothing,
         u0, p, originator::SciMLBase.ADOriginator,
@@ -632,6 +631,30 @@ function SciMLBase._concrete_solve_adjoint(
         default_sensealg = ReverseDiffAdjoint()
     else
         default_sensealg = ForwardDiffSensitivity()
+    end
+    return SciMLBase._concrete_solve_adjoint(
+        prob, alg, default_sensealg, u0, p,
+        originator::SciMLBase.ADOriginator, args...;
+        kwargs...
+    )
+end
+
+# `ReverseDiffAdjoint` cannot trace through the implicit DAE solvers, so a large `DAEProblem` gets
+# a continuous adjoint. Those have no callback support for DAEs and miss initial values that the
+# initialization computes from the parameters, which leaves forward mode for these problems.
+function SciMLBase._concrete_solve_adjoint(
+        prob::SciMLBase.AbstractDAEProblem, alg, sensealg::Nothing,
+        u0, p, originator::SciMLBase.ADOriginator,
+        args...; kwargs...
+    )
+    tunables = isscimlstructure(p) ? canonicalize(Tunable(), p)[1] : p
+    numparams = p === nothing || p isa SciMLBase.NullParameters ? 0 : length(tunables)
+    has_cb = _has_effective_callback(get(kwargs, :callback, nothing))
+    default_sensealg = if length(u0) + numparams <= 100 || has_cb ||
+            SciMLBase.has_initialization_data(prob.f)
+        ForwardDiffSensitivity()
+    else
+        GaussAdjoint()
     end
     return SciMLBase._concrete_solve_adjoint(
         prob, alg, default_sensealg, u0, p,
