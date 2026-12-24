@@ -1070,7 +1070,7 @@ end
 struct ReverseLossCallback{
         λType, timeType, yType, RefType, FMType, AlgType, dg1Type,
         dg2Type,
-        cacheType, fType, solType, ΔλasType,
+        cacheType, fType, solType, senseType, ΔλasType,
     }
     isq::Bool
     λ::λType
@@ -1085,6 +1085,7 @@ struct ReverseLossCallback{
     diffcache::cacheType
     f::fType
     sol::solType
+    sensefun::senseType
     Δλas::ΔλasType
     no_start::Bool
 end
@@ -1101,21 +1102,22 @@ function ReverseLossCallback(sensefun, λ, t, dgdu, dgdp, cur_time, no_start)
         return ReverseLossCallback(
             isq, λ, t, y, cur_time, idx, factorized_mass_matrix,
             sensealg, dgdu, dgdp, sensefun.diffcache, sensefun.f,
-            nothing, Δλas, no_start
+            nothing, nothing, Δλas, no_start
         )
     else
         # The DAE jump corrections interpolate the forward solution (and its
-        # derivative) at the jump time, so keep `sol` around.
+        # derivative) at the jump time and take a vjp of the residual there, so keep
+        # `sol` and `sensefun` around.
         return ReverseLossCallback(
             isq, λ, t, y, cur_time, idx, factorized_mass_matrix,
             sensealg, dgdu, dgdp, sensefun.diffcache, sensefun.f,
-            sensefun.sol, Δλas, no_start
+            sensefun.sol, isdae ? sensefun : nothing, Δλas, no_start
         )
     end
 end
 
 function (f::ReverseLossCallback)(integrator)
-    (; isq, λ, t, y, cur_time, idx, F, sensealg, dgdu, dgdp, sol, no_start) = f
+    (; isq, λ, t, y, cur_time, idx, F, sensealg, dgdu, dgdp, sol, sensefun, no_start) = f
     (;
         diffvar_idxs, algevar_idxs, issemiexplicitdae,
         J, uf, f_cache, jac_config,
@@ -1158,7 +1160,24 @@ function (f::ReverseLossCallback)(integrator)
         gᵤ = dgdu(y, p, ti, cur_time[]; outtype)
     end
 
-    if issemiexplicitdae || (isdae && !isempty(algevar_idxs))
+    if isdae && !index2
+        # The correction is linear in the cost on the algebraic variables and only needs
+        # their columns of ∂F/∂u, its effect on the other variables is a vjp.
+        Δλd = gᵤ[diffvar_idxs]
+        if !all(iszero, @view(gᵤ[algevar_idxs]))
+            dy = sol(ti, Val{1})
+            residual = dae_unwrapped_f(f.f)
+            isinplace = DiffEqBase.isinplace(sol.prob)
+            dhda = dae_u_jacobian(residual, isinplace, dy, y, p, ti, algevar_idxs)[algeeq_idxs, :]
+            Δλa = -(dhda' \ gᵤ[algevar_idxs])
+            λa = zero(gᵤ)
+            λa[algeeq_idxs] .= Δλa
+            dλ = similar(λa)
+            vecjacobian!(dλ, y, λa, p, ti, sensefun; du = dy)
+            Δλd .+= @view(dλ[diffvar_idxs])
+            push!(f.Δλas, (Δλa, ti))
+        end
+    elseif issemiexplicitdae || isdae
         if isdae
             # ∂F/∂u of the residual at the interpolated (du, u); the shared
             # Jacobian machinery is bypassed since the residual signature differs.
@@ -1177,7 +1196,7 @@ function (f::ReverseLossCallback)(integrator)
             J_u = J
         end
         dhdd = J_u[algeeq_idxs, diffvar_idxs]
-        if isdae && index2
+        if isdae
             all(iszero, @view(gᵤ[algevar_idxs])) ||
                 error("Discrete cost contributions on the algebraic variables of an index-2 DAE are not supported: they correspond to derivatives of delta distributions in the adjoint. Reformulate the cost in terms of the differential variables.")
             dy = sol(ti, Val{1})
@@ -1192,7 +1211,7 @@ function (f::ReverseLossCallback)(integrator)
         Δλd = dhdd'Δλa + gᵤ[diffvar_idxs]
         push!(f.Δλas, (Δλa, ti))
     else
-        Δλd = isdae ? gᵤ[diffvar_idxs] : gᵤ
+        Δλd = gᵤ
     end
 
     if F !== nothing

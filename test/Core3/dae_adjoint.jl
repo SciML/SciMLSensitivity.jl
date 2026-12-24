@@ -146,7 +146,7 @@ end
     sol = solve(prob, DFBDF(), abstol = 1.0e-10, reltol = 1.0e-10)
     ts = collect(0.0:2.0:10.0)
 
-    function G2(p)
+    function G2(p, idxs = 1:3)
         u0_ = [one(eltype(p)), zero(eltype(p)), p[4] - 1]
         du0_ = [
             -p[1] * u0_[1] + p[3] * u0_[2] * u0_[3],
@@ -156,7 +156,7 @@ end
             rober2!, du0_, u0_, tspan, p, differential_vars = [true, true, false]
         )
         _sol = solve(_prob, DFBDF(), abstol = 1.0e-11, reltol = 1.0e-11, saveat = ts)
-        sum(sum(abs2, u) / 2 for u in _sol.u)
+        sum(sum(abs2, u[idxs]) / 2 for u in _sol.u)
     end
     fd_p = ForwardDiff.gradient(G2, p)
 
@@ -178,6 +178,22 @@ end
             abstol = 1.0e-10, reltol = 1.0e-10
         )
         @test vec(dpg) ≈ fd_p rtol = 1.0e-4
+    end
+
+    # only a cost on the algebraic variable needs the correction
+    @testset "cost on u[$idxs]" for idxs in (1:2, 3:3)
+        reference = ForwardDiff.gradient(p -> G2(p, idxs), p)
+        part_dg(out, u, p, t, i) = (out .= 0; out[idxs] .= u[idxs])
+        for sensealg in (
+                InterpolatingAdjoint(autojacvec = ReverseDiffVJP()),
+                GaussAdjoint(autojacvec = ReverseDiffVJP()),
+            )
+            dpg = adjoint_sensitivities(
+                sol, FBDF(); t = ts, dgdu_discrete = part_dg, sensealg,
+                abstol = 1.0e-10, reltol = 1.0e-10
+            )[2]
+            @test vec(dpg) ≈ reference rtol = 1.0e-4
+        end
     end
 end
 
