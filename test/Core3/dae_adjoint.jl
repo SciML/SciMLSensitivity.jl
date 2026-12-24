@@ -1,6 +1,7 @@
 using OrdinaryDiffEq, SciMLSensitivity, ForwardDiff, Zygote, SciMLBase, Test
 using OrdinaryDiffEqBDF: DFBDF, DImplicitEuler
 using OrdinaryDiffEqNonlinearSolve: BrownFullBasicInit
+using SparseArrays: SparseMatrixCSC, nonzeros, spdiagm
 import SymbolicIndexingInterface as SII
 
 # Fully implicit DAEProblem adjoints via the augmented adjoint DAE
@@ -374,6 +375,53 @@ end
     @test dp_default ≈ dp_dfbdf rtol = 1.0e-6
     loss(p) = sum(sum(abs2, u) / 2 for u in solve(remake(prob; p); saveat = ts, sensealg, kw...).u)
     @test Zygote.gradient(loss, p)[1] ≈ ForwardDiff.gradient(loss, p) rtol = 1.0e-5
+end
+
+@testset "sparse jac_prototype" begin
+    # Diffusion with a nonlinear sink on a grid, the boundary conditions as algebraic rows.
+    n = 30
+    h = 1 / (n - 1)
+    function sink_dae!(res, du, u, p, t)
+        res[1] = u[1] - exp(-p[2] * t)
+        for i in 2:(n - 1)
+            res[i] = p[1] * (u[i - 1] - 2u[i] + u[i + 1]) / h^2 - p[2] * u[i]^2 - du[i]
+        end
+        res[n] = u[n] - u[n - 1]
+        return nothing
+    end
+    p = [0.3, 0.7]
+    dense_prob = DAEProblem(
+        sink_dae!, zeros(n), ones(n), (0.0, 1.0), p;
+        differential_vars = [false; trues(n - 2); false]
+    )
+    jac_prototype = spdiagm(-1 => ones(n - 1), 0 => ones(n), 1 => ones(n - 1))
+    prob = remake(dense_prob; f = DAEFunction(sink_dae!; jac_prototype))
+    ts = 0.25:0.25:1.0
+    tols = (; abstol = 1.0e-8, reltol = 1.0e-8)
+    kw = (; initializealg = BrownFullBasicInit(), tols...)
+    G(p) = sum(sum(abs2, u) / 2 for u in solve(remake(dense_prob; p), DFBDF(); saveat = ts, kw...).u)
+    reference = ForwardDiff.gradient(G, p)
+    sol = solve(prob, DFBDF(); kw...)
+    autojacvec = ReverseDiffVJP()
+
+    # The adjoint keeps the residual form for a DAE solver and gets a mass matrix for an ODE solver.
+    @testset "$(nameof(typeof(alg)))" for alg in (DFBDF(), FBDF())
+        (; f) = SciMLSensitivity.DAEAdjointProblem(
+            sol, QuadratureAdjoint(; autojacvec), alg, ts, sumsq_dg
+        )
+        @test f.jac_prototype isa SparseMatrixCSC
+        pattern = copy(f.jac_prototype)
+        nonzeros(pattern) .= 1 # the forward solve leaves the values undefined
+        z = collect(range(1, 2; length = 2n))
+        J = ForwardDiff.jacobian(similar(z), z) do res, z
+            f isa DAEFunction ? f(res, zero(z), z, p, 0.5) : f(res, z, p, 0.5)
+        end
+        @test all(!iszero, pattern[findall(!iszero, J)])
+        dp = adjoint_sensitivities(
+            sol, alg; t = ts, dgdu_discrete = sumsq_dg, sensealg = GaussAdjoint(; autojacvec), tols...
+        )[2]
+        @test vec(dp) ≈ reference rtol = 1.0e-5
+    end
 end
 
 @testset "initialization data with a state map, with and without differential_vars" begin
