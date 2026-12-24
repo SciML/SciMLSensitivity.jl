@@ -1,4 +1,5 @@
 using SciMLSensitivity, OrdinaryDiffEq, DiffEqCallbacks, ForwardDiff, Zygote, Test
+using SciMLBase: terminate!
 
 # A continuous adjoint interpolates a forward solution with its own times. What the loss sees must not depend on
 # that: the times and the states are the ones of the same solve without an adjoint, and the gradient belongs to them.

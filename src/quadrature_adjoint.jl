@@ -669,7 +669,7 @@ function _adjoint_sensitivities(
                         atol = abstol, rtol = reltol
                     )[1]
                 end
-                if t[i] == t[i + 1]
+                if callback !== nothing && t[i] == t[i + 1]
                     integrand = update_integrand_and_dgrad(
                         res, sensealg, callback,
                         integrand,
