@@ -397,3 +397,33 @@ end
         @test only(Zygote.gradient(loss, p)) ≈ [-exp(-p[1] / 2) / 2] rtol = 1.0e-6
     end
 end
+
+@testset "no sensealg, above 100 states and parameters" begin
+    # uᵢ' = -pᵢ uᵢ with uᵢ(0) = 1, and an algebraic variable that follows the time
+    n = 60
+    function decays!(res, du, u, p, t)
+        for i in 1:n
+            res[i] = -p[i] * u[i] - du[i]
+        end
+        res[n + 1] = u[n + 1] - exp(-t)
+        return nothing
+    end
+    p = collect(range(0.5, 1.5; length = n))
+    prob = DAEProblem(
+        decays!, [-p; -1.0], ones(n + 1), (0.0, 1.0), p; differential_vars = [trues(n); false]
+    )
+    function loss(p; kw...)
+        sol = solve(
+            prob, DFBDF(); p, saveat = [1.0], abstol = 1.0e-8, reltol = 1.0e-8,
+            initializealg = BrownFullBasicInit(), kw...
+        )
+        return sum(sol.u[end][1:n])
+    end
+    @test Zygote.gradient(loss, p)[1] ≈ -exp.(-p) rtol = 1.0e-4
+    # the continuous adjoints have no callback support
+    halve = DiscreteCallback(
+        (u, t, integrator) -> t == 0.5, integrator -> (integrator.u[1:n] ./= 2)
+    )
+    @test Zygote.gradient(p -> loss(p; callback = halve, tstops = [0.5]), p)[1] ≈
+        -exp.(-p) ./ 2 rtol = 1.0e-4
+end
