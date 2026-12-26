@@ -763,6 +763,22 @@ end
         @test compute_gradient(upwind_loss, p) ≈ ref rtol = 1.0e-6
         sensealg = SteadyStateAdjoint(autojacvec = ReverseDiffVJP())
         @test compute_gradient(p -> upwind_loss(p; sensealg), p) ≈ ref rtol = 1.0e-6
+
+        # Without reverse mode one vjp costs more calls than the whole Jacobian, so there
+        # is one Jacobian and no iteration
+        calls = Ref(0)
+        counted!(du, u, p) = (calls[] += 1; upwind!(du, u, p))
+        counted = NonlinearProblem(counted!, solve(prob, NewtonRaphson()).u, p)
+        function counted_loss(p)
+            return sum(
+                abs2, solve(
+                    remake(counted; p), NewtonRaphson(); abstol = 1.0e-12,
+                    sensealg = SteadyStateAdjoint(autojacvec = false)
+                ).u
+            )
+        end
+        @test compute_gradient(counted_loss, p) ≈ ref rtol = 1.0e-6
+        @test calls[] < 100
     end
 end
 
