@@ -2492,7 +2492,7 @@ in order to combine with GPUs.
 struct ReverseDiffGPUStateCompatibilityError <: Exception end
 
 function Base.showerror(io::IO, e::ReverseDiffGPUStateCompatibilityError)
-    return print(io, FORWARDDIFF_SENSITIVITY_PARAMETER_COMPATIBILITY_MESSAGE)
+    return print(io, REVERSEDIFF_ADJOINT_GPU_COMPATIBILITY_MESSAGE)
 end
 
 const SCIMLSTRUCTURES_ERROR_MESSAGE = """

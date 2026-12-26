@@ -125,7 +125,7 @@ end
                     du, u,
                     p,
                 ) -> unwrapped_f(f)(
-                    reshape(u, usize), reshape(u, usize), p, nothing
+                    reshape(du, usize), reshape(u, usize), p, nothing
                 )
             )
         else
