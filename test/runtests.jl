@@ -126,6 +126,7 @@ run_tests(;
             return @testset "Core 8" begin
                 @time @safetestset "Adjoints through NonlinearProblem" include("Core8/parameter_initialization.jl")
                 @time @safetestset "NLLS stationarity adjoint" include("Core8/nlls_adjoint.jl")
+                @time @safetestset "Gauss checkpoint cursor" include("Core8/gauss_checkpoint_cursor.jl")
             end
         end,
         "Core11" => function ()
