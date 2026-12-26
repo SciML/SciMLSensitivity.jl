@@ -72,19 +72,17 @@ _despecialized_f(f) = f
 
 # Build a FullSpecialize copy of the (possibly FunctionWrapper-wrapped) `f` for
 # ForwardDiffSensitivity solves whose u0/p carry Dual numbers; the wrapped
-# function only supports the signature `promote_f` compiled it for.
+# functions (also `jac` and `tgrad`) only support the signature `promote_f`
+# compiled them for.
 function _dual_f(f::ODEFunction, elT)
-    _uf = unwrapped_f(f)
-    if f.jac_prototype !== nothing
-        return ODEFunction{isinplace(f), SciMLBase.FullSpecialize}(
-            _uf; jac_prototype = convert.(elT, f.jac_prototype)
-        )
-    end
-    return ODEFunction{isinplace(f), SciMLBase.FullSpecialize}(_uf)
+    jac_prototype = f.jac_prototype === nothing ? nothing : similar(f.jac_prototype, elT)
+    return ODEFunction{isinplace(f), SciMLBase.FullSpecialize}(
+        unwrapped_f(f); jac_prototype, jac = unwrapped_f(f.jac), tgrad = unwrapped_f(f.tgrad)
+    )
 end
 function _dual_f(f::SDEFunction, elT)
     _uf = unwrapped_f(f)
-    jp = f.jac_prototype === nothing ? nothing : convert.(elT, f.jac_prototype)
+    jp = f.jac_prototype === nothing ? nothing : similar(f.jac_prototype, elT)
     return SDEFunction{isinplace(f), SciMLBase.FullSpecialize}(
         _uf.f, _uf.g;
         mass_matrix = _uf.mass_matrix, analytic = _uf.analytic,
