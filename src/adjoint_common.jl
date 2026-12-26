@@ -1281,30 +1281,63 @@ function separate_nonunique(t)
     return _t, itrs
 end
 
-function out_and_ts(_ts, duplicate_iterator_times, sol)
-    if duplicate_iterator_times === nothing
-        ts = _ts
-        out = sol(ts)
-    else
-        # if callbacks are tracked, there is potentially an event_time that must be considered
-        # in the loss function but doesn't occur in saveat/t. So we need to add it.
-        # Note that if it doesn't occur in saveat/t we even need to add it twice
-        # However if the callbacks are not saving in the forward, we don't want to compute a loss
-        # value for them. This information is given by sol.t/checkpoints.
-        # Additionally we need to store the left and the right limit, respectively.
-        duplicate_times = duplicate_iterator_times[1] # just treat two occurrences at the moment (see separate_nonunique above)
-        _ts = Array(_ts)
-        for d in duplicate_times
-            (d ∉ _ts) && push!(_ts, d)
-        end
-
-        u1 = sol(_ts).u
-        u2 = sol(duplicate_times, continuity = :right).u
-        saveat = vcat(_ts, duplicate_times...)
-        perm = sortperm(saveat)
-        ts = saveat[perm]
-        u = vcat(u1, u2)[perm]
-        out = DiffEqArray(u, ts)
+# The states and times that the solve saves for this `saveat` without an adjoint. The forward solution of an adjoint has
+# other times, so the rules of the solvers are repeated here: `saveat` as far as the solve got, in its direction, the
+# steps if `save_everystep` is on, and the ends. `save_start` and `save_end` are `nothing` if the user did not give
+# them: a number then saves both ends, wherever the solve stopped, and a list only the ones in it.
+#
+# The reverse pass needs the times before and after each event. The other results are these times, and for each of
+# them its position in the solution, or zero if the solve does not save it.
+function out_and_ts(sol, saveat, save_start, save_end, save_everystep, cb)
+    t0, tf = sol.prob.tspan
+    tstop = last(current_time(sol))
+    tdir = sign(tf - t0)
+    number = saveat isa Number
+    asked = number ? ((t0 + tdir * abs(saveat)):(tdir * abs(saveat)):tf) : saveat
+    asked = [convert(typeof(tstop), t) for t in asked]
+    if save_everystep
+        steps = save_end === false ? filter(!=(tf), current_time(sol)) : current_time(sol)
+        append!(asked, setdiff(steps, asked))
     end
-    return out, ts
+
+    # `save_end = false` takes the end out of `saveat`, but not for an SDE.
+    skip_end = save_end === false && !(sol.prob isa SciMLBase.AbstractRODEProblem)
+    left = filter(t -> tdir * t0 < tdir * t <= tdir * tstop && !(skip_end && t == tf), asked)
+    something(save_start, number || t0 in asked) && push!(left, t0)
+
+    events, saved_left, right = event_times(sol, cb)
+    append!(left, setdiff(saved_left, left))
+
+    # A list that has the end of `tspan` gets the end of a solve that stopped before it only if there is nothing
+    # else to save.
+    nothing_else = isempty(left) && isempty(right)
+    if something(save_end, number || tf in asked && nothing_else) && tstop ∉ left && tstop ∉ right
+        push!(tstop in events ? right : left, tstop)
+    end
+
+    u = isempty(right) ? sol(left).u : vcat(sol(left).u, sol(right, continuity = :right).u)
+    ts = vcat(left, right)
+    order = sortperm(ts; rev = tdir < 0)
+
+    left_only, right_only = setdiff(events, left), setdiff(events, right)
+    ts_reverse = vcat(left, left_only, right, right_only)
+    saved = [trues(length(left)); falses(length(left_only)); trues(length(right)); falses(length(right_only))]
+    order_reverse = sortperm(ts_reverse; rev = tdir < 0)
+    saved = saved[order_reverse]
+    return u[order], ts[order], ts_reverse[order_reverse], cumsum(saved) .* saved
+end
+
+# The times of the events, and those before and after which the solver saves the state
+function event_times(sol, cb)
+    ts = current_time(sol)
+    events, left = empty(ts), empty(ts)
+    right = filter(==(first(ts)), ts[2:end]) # an event at the start is not a call of `affect!`
+    cb === nothing && return events, left, right
+    for c in (cb.continuous_callbacks..., cb.discrete_callbacks...)
+        append!(events, tracked_event_times(c))
+        c.save_positions[1] && append!(left, call_times(c))
+        # After a call that changes nothing, only a `DiscreteCallback` saves.
+        c.save_positions[2] && append!(right, c isa DiscreteCallback ? call_times(c) : tracked_event_times(c))
+    end
+    return events, left, right
 end

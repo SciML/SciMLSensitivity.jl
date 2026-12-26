@@ -694,7 +694,7 @@ function SciMLBase._concrete_solve_adjoint(
             SundialsAdjoint,
         },
         u0, p, originator::SciMLBase.ADOriginator,
-        args...; save_start = true, save_end = true,
+        args...; save_start = nothing, save_end = nothing,
         saveat = eltype(prob.tspan)[],
         save_idxs = nothing,
         initializealg_default = SciMLBase.OverrideInit(; abstol = 1.0e-6, reltol = 1.0e-3),
@@ -849,13 +849,7 @@ function SciMLBase._concrete_solve_adjoint(
 
     _prob = remake(_prob, u0 = new_u0, p = new_p)
 
-    if sensealg isa BacksolveAdjoint
-        sol = solve(
-            _prob, alg, args...; initializealg = new_initializealg, save_noise = true,
-            save_start, save_end,
-            saveat, wrap = Val(false), kwargs_fwd...
-        )
-    elseif ischeckpointing(sensealg)
+    if sensealg isa BacksolveAdjoint || ischeckpointing(sensealg)
         sol = solve(
             _prob, alg, args...; initializealg = new_initializealg, save_noise = true,
             save_start = true, save_end = true,
@@ -873,62 +867,23 @@ function SciMLBase._concrete_solve_adjoint(
     # solver to do the backsolve all the way back to `u0` Since the start aliases
     # `_prob.u0`, this doesn't actually use more memory But it cleans up the
     # implementation and makes `save_start` and `save_end` arg safe.
-    if sensealg isa BacksolveAdjoint
-        # Saving behavior unchanged
-        ts = current_time(sol)
-        only_end = length(ts) == 1 && ts[1] == _prob.tspan[2]
-        out = _sensitivity_solution(sol, state_values(sol), ts)
-    elseif saveat isa Number
-        if _prob.tspan[2] > _prob.tspan[1]
-            ts = _prob.tspan[1]:convert(typeof(_prob.tspan[2]), abs(saveat)):_prob.tspan[2]
-        else
-            ts = _prob.tspan[2]:convert(typeof(_prob.tspan[2]), abs(saveat)):_prob.tspan[1]
-        end
-        # if _prob.tspan[2]-_prob.tspan[1] is not a multiple of saveat, one looses the last ts value
-        last(current_time(sol)) !== ts[end] && (ts = fix_endpoints(sensealg, sol, ts))
-        if cb === nothing
-            _out = sol(ts)
-        else
-            _, duplicate_iterator_times = separate_nonunique(current_time(sol))
-            _out, ts = out_and_ts(ts, duplicate_iterator_times, sol)
-        end
-
-        out = if save_idxs === nothing
-            out = _sensitivity_solution(sol, state_values(_out), ts)
-        else
-            _outf = getu(_out, save_idxs)
-            out = _sensitivity_solution(sol, _outf(_out), ts)
-        end
-        only_end = length(ts) == 1 && ts[1] == _prob.tspan[2]
-    elseif isempty(saveat)
-        no_start = !save_start
-        no_end = !save_end
+    if isempty(saveat)
+        no_start = save_start === false
+        no_end = save_end === false
         sol_idxs = 1:length(sol.u)
         no_start && (sol_idxs = sol_idxs[2:end])
         no_end && (sol_idxs = sol_idxs[1:(end - 1)])
         only_end = length(sol_idxs) <= 1
         _u = sol.u[sol_idxs]
         u = save_idxs === nothing ? _u : [x[save_idxs] for x in _u]
-        ts = current_time(sol, sol_idxs)
+        ts = ts_reverse = current_time(sol, sol_idxs)
+        positions = eachindex(ts)
         out = _sensitivity_solution(sol, u, ts)
     else
-        _saveat = saveat isa Array ? sort(saveat) : saveat # for minibatching
-        if cb === nothing
-            _saveat = eltype(_saveat) <: typeof(prob.tspan[2]) ?
-                convert.(typeof(_prob.tspan[2]), _saveat) : _saveat
-            ts = _saveat
-            _out = sol(ts)
-        else
-            _ts, duplicate_iterator_times = separate_nonunique(current_time(sol))
-            _out, ts = out_and_ts(_saveat, duplicate_iterator_times, sol)
-        end
-
-        out = if save_idxs === nothing
-            out = _sensitivity_solution(sol, state_values(_out), ts)
-        else
-            _outf = getu(_out, save_idxs)
-            out = _sensitivity_solution(sol, _outf(_out), ts)
-        end
+        save_everystep = get(kwargs, :save_everystep, false)
+        _u, ts, ts_reverse, positions = out_and_ts(sol, saveat, save_start, save_end, save_everystep, cb)
+        u = save_idxs === nothing ? _u : [x[save_idxs] for x in _u]
+        out = _sensitivity_solution(sol, u, ts)
         only_end = length(ts) == 1 && ts[1] == _prob.tspan[2]
     end
 
@@ -958,6 +913,8 @@ function SciMLBase._concrete_solve_adjoint(
             nothing
         end
         function df_iip(_out, u, p, t, i)
+            i = positions[i]
+            i == 0 && return fill!(_out, false)
             outtype = _out isa SubArray ?
                 ArrayInterface.parameterless_type(_out.parent) :
                 ArrayInterface.parameterless_type(_out)
@@ -972,26 +929,20 @@ function SciMLBase._concrete_solve_adjoint(
                     # user did sol[end] on only_end
                     x = Δu isa AbstractVectorOfArray ? Δu.u[1] : Δu[1]
                     if _save_idxs isa Number
-                        vx = vec(x)
-                        _out[_save_idxs] .= vx[_save_idxs]
+                        _out[_save_idxs] = only(x)
                     elseif _save_idxs isa Colon
                         vec(_out) .= vec(adapt(outtype, x))
                     else
-                        vec(@view(_out[_save_idxs])) .= adapt(
-                            outtype,
-                            vec(x)[_save_idxs]
-                        )
+                        vec(@view(_out[_save_idxs])) .= adapt(outtype, vec(x))
                     end
                 else
                     Δ isa NoTangent && return
                     if _save_idxs isa Number
-                        x = vec(Δu)
-                        _out[_save_idxs] .= adapt(outtype, @view(x[_save_idxs]))
+                        _out[_save_idxs] = only(Δu)
                     elseif _save_idxs isa Colon
                         vec(_out) .= vec(adapt(outtype, Δu))
                     else
-                        x = vec(Δu)
-                        vec(@view(_out[_save_idxs])) .= adapt(outtype, @view(x[_save_idxs]))
+                        vec(@view(_out[_save_idxs])) .= adapt(outtype, vec(Δu))
                     end
                 end
             else
@@ -1002,25 +953,16 @@ function SciMLBase._concrete_solve_adjoint(
                     x = Δ isa AbstractVectorOfArray ? Δu.u[i] :
                         (Δ isa Union{Tangent, NamedTuple} ? Δu[i] : Δ[i])
                     if _save_idxs isa Number
-                        _out[_save_idxs] = x[_save_idxs]
+                        _out[_save_idxs] = only(x)
                     elseif _save_idxs isa Colon
                         vec(_out) .= (x isa NoTangent || x isa ZeroTangent) ? vec(zero(u)) :
                             vec(x)
                     else
-                        vec(@view(_out[_save_idxs])) .= vec(@view(x[_save_idxs]))
+                        vec(@view(_out[_save_idxs])) .= vec(x)
                     end
                 else
                     if _save_idxs isa Number
-                        _out[_save_idxs] = adapt(
-                            outtype,
-                            reshape(
-                                Δ, prod(size(Δ)[1:(end - 1)]),
-                                size(Δ)[end]
-                            )[
-                                _save_idxs,
-                                i,
-                            ]
-                        )
+                        _out[_save_idxs] = Δ[i]
                     elseif _save_idxs isa Colon
                         vec(_out) .= vec(
                             adapt(
@@ -1051,6 +993,8 @@ function SciMLBase._concrete_solve_adjoint(
         end
 
         function df_oop(u, p, t, i; outtype = nothing)
+            i = positions[i]
+            i == 0 && return zero(u)
             (Δu === nothing || Δu isa AbstractZero) && return zero(u)
             if only_end
                 eltype(Δu) <: NoTangent && return
@@ -1142,34 +1086,34 @@ function SciMLBase._concrete_solve_adjoint(
             # override it here.
             du0,
                 dp = adjoint_sensitivities(
-                sol, alg, args...; t = ts,
+                sol, alg, args...; t = ts_reverse,
                 dgdu_discrete = ArrayInterface.ismutable(eltype(state_values(sol))) ?
                     df_iip : df_oop,
                 dgdt_discrete,
                 sensealg,
-                callback = cb2, no_start = !save_start && _prob.tspan[1] ∈ ts,
+                callback = cb2,
                 kwargs_init...
             )
         elseif prob isa ODEProblem
             du0,
                 dp = adjoint_sensitivities(
-                sol, alg, args...; t = ts,
+                sol, alg, args...; t = ts_reverse,
                 dgdu_discrete = ArrayInterface.ismutable(eltype(state_values(sol))) ?
                     df_iip : df_oop,
                 dgdt_discrete,
                 sensealg,
-                callback = cb2, no_start = !save_start && _prob.tspan[1] ∈ ts,
+                callback = cb2,
                 initializealg = BrownFullBasicInit(),
                 kwargs_init...
             )
         else
             du0,
                 dp = adjoint_sensitivities(
-                sol, alg, args...; t = ts,
+                sol, alg, args...; t = ts_reverse,
                 dgdu_discrete = ArrayInterface.ismutable(eltype(state_values(sol))) ?
                     df_iip : df_oop,
                 sensealg,
-                callback = cb2, no_start = !save_start && _prob.tspan[2] ∈ ts,
+                callback = cb2,
                 kwargs_init...
             )
         end
@@ -3260,10 +3204,4 @@ function SciMLBase._concrete_solve_adjoint(
     end
 
     return out, optimizationbackpass
-end
-
-function fix_endpoints(sensealg, sol, ts)
-    @warn "Endpoints do not match. Return code: $(sol.retcode). Likely your time range is not a multiple of `saveat`. sol.t[end]: $(last(current_time(sol))), ts[end]: $(ts[end])"
-    ts = collect(ts)
-    return push!(ts, last(current_time(sol)))
 end

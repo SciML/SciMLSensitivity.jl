@@ -47,6 +47,7 @@ run_tests(;
                 @time @safetestset "Sensitivity Verbosity" include("Core10/sensitivity_verbosity.jl")
                 @time @safetestset "sensealg ADTypes autodiff" include("Core10/sensealg_adtypes.jl")
                 @time @safetestset "Precompile workload" include("Core10/precompile_workload.jl")
+                @time @safetestset "Saved Times" include("Core10/saved_times.jl")
             end
         end,
         "Core2" => function ()

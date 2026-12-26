@@ -175,9 +175,8 @@ via automatic differentiation, like `ReverseDiffAdjoint`, `TrackerAdjoint`, or
 `QuadratureAdjoint` are fully compatible with events. This applies to ODEs, SDEs, DAEs,
 and DDEs. The continuous adjoint sensitivities `BacksolveAdjoint`, `InterpolatingAdjoint`,
 `GaussAdjoint`, and `QuadratureAdjoint` are compatible with events for ODEs. `BacksolveAdjoint` and
-`InterpolatingAdjoint` can also handle events for SDEs. Use `BacksolveAdjoint` if
-the event terminates the time evolution and several states are saved. Currently,
-the continuous adjoint sensitivities do not support multiple events per time point.
+`InterpolatingAdjoint` can also handle events for SDEs. Currently, the continuous adjoint
+sensitivities do not support multiple events per time point.
 
 ## Manual VJPs
 

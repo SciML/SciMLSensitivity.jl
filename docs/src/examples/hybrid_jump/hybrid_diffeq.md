@@ -86,9 +86,8 @@ res = OPT.solve(
 
 The continuous adjoint sensitivities `BacksolveAdjoint`, `InterpolatingAdjoint`,
 and `QuadratureAdjoint` are compatible with events for ODEs. `BacksolveAdjoint` and
-`InterpolatingAdjoint` can also handle events for SDEs. Use `BacksolveAdjoint` if
-the event terminates the time evolution and several states are saved. Currently,
-the continuous adjoint sensitivities do not support multiple events per time point.
+`InterpolatingAdjoint` can also handle events for SDEs. Currently, the continuous adjoint
+sensitivities do not support multiple events per time point.
 
 All methods based on discrete sensitivity analysis via automatic differentiation,
 like `ReverseDiffAdjoint`, `TrackerAdjoint`, or `ForwardDiffSensitivity` are the methods

@@ -58,6 +58,7 @@ function ImplicitCorrection(cb, t, u, p, sensealg)
 end
 
 struct TrackedAffect{T, T2, T3, T4, T5, T6}
+    call_times::Vector{T}
     event_times::Vector{T}
     tprev::Vector{T}
     uleft::Vector{T2}
@@ -70,7 +71,7 @@ end
 TrackedAffect(t::Number, u, p, affect!::Nothing, correction) = nothing
 function TrackedAffect(t::Number, u, p, affect!, correction)
     return TrackedAffect(
-        Vector{typeof(t)}(undef, 0), Vector{typeof(t)}(undef, 0),
+        Vector{typeof(t)}(undef, 0), Vector{typeof(t)}(undef, 0), Vector{typeof(t)}(undef, 0),
         Vector{typeof(u)}(undef, 0), Vector{typeof(p)}(undef, 0), affect!,
         correction,
         Vector{Int}(undef, 0)
@@ -80,7 +81,7 @@ end
 TrackedAffect_vcc(t::Number, u, p, affect!::Nothing, correction) = nothing
 function TrackedAffect_vcc(t::Number, u, p, affect!, correction)
     return TrackedAffect(
-        Vector{typeof(t)}(undef, 0), Vector{typeof(t)}(undef, 0),
+        Vector{typeof(t)}(undef, 0), Vector{typeof(t)}(undef, 0), Vector{typeof(t)}(undef, 0),
         Vector{typeof(u)}(undef, 0), Vector{typeof(p)}(undef, 0), affect!,
         correction,
         Vector{Vector{Int8}}(undef, 0)
@@ -115,6 +116,7 @@ function Base.setproperty!(f::TrackedAffect, s::Symbol, value)
 end
 
 function (f::TrackedAffect)(integrator, event_idx = nothing)
+    push!(f.call_times, integrator.t)
     uleft = deepcopy(integrator.u)
     pleft = deepcopy(integrator.p)
     if event_idx === nothing
@@ -149,6 +151,16 @@ function tracked_event_times(cb::ContinuousCallback)
     cb.affect_neg! === nothing && return cb.affect!.event_times
     return [cb.affect!.event_times; cb.affect_neg!.event_times]
 end
+
+function tracked_event_times(cb::Union{DiscreteCallback, VectorContinuousCallback})
+    return tracked_event_times(cb.affect!)
+end
+
+# The times of all calls. `event_times` has only the calls that changed something.
+call_times(affect) = affect.call_times
+call_times(::Nothing) = ()
+call_times(cb::ContinuousCallback) = [call_times(cb.affect!)...; call_times(cb.affect_neg!)...]
+call_times(cb::Union{DiscreteCallback, VectorContinuousCallback}) = call_times(cb.affect!)
 
 function _track_callback(cb::DiscreteCallback, t, u, p, sensealg)
     correction = ImplicitCorrection(cb, t, u, p, sensealg)
@@ -412,11 +424,7 @@ function _setup_reverse_callbacks(
     cb_sensealg = setvjp(sensealg, cb_autojacvec)
 
     # event times
-    times = if cb isa ContinuousCallback
-        tracked_event_times(cb)
-    else
-        cb.affect!.event_times
-    end
+    times = tracked_event_times(cb)
 
     # precompute w and wp to generate a tape
     event_diffcache = (
