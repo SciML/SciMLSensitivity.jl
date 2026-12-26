@@ -14,6 +14,7 @@ SciMLSensitivity.OptimizationAdjointProblem
 SciMLSensitivity.build_adjoint_jac
 SciMLSensitivity.enzyme_rhs
 SciMLSensitivity._init_originator_gradient
+SciMLSensitivity._differential_init_seed
 ```
 
 ## Callback Tracking
@@ -47,6 +48,8 @@ SciMLSensitivity.allocate_vjp
 SciMLSensitivity.mutable_zeros
 SciMLSensitivity.tunable_cotangent
 SciMLSensitivity.solution_parameter_cotangent
+SciMLSensitivity._initials_canonicalize
+SciMLSensitivity._accum_initials_cotangent
 ```
 
 ## Transformed Functions and Shadowing Regularizers
