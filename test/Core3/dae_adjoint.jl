@@ -253,6 +253,35 @@ end
     @test dpz ≈ dpr rtol = 1.0e-5
 end
 
+@testset "residual with a branch in time" begin
+    # The tape recorded at the final time only knows the second branch. Exact solution:
+    # u₁(1) = exp(-(p₁ + p₂) / 2), so both parameter derivatives are equal.
+    function switch_dae!(res, du, u, p, t)
+        rate = t < 0.5 ? p[1] : p[2]
+        res[1] = -rate * u[1] - du[1]
+        res[2] = u[1] - u[2]
+        return nothing
+    end
+    p = [1.0, 2.0]
+    prob = DAEProblem(
+        switch_dae!, [-1.0, 0.0], [1.0, 1.0], (0.0, 1.0), p, differential_vars = [true, false]
+    )
+    sol = solve(prob, DFBDF(), abstol = 1.0e-10, reltol = 1.0e-10, tstops = [0.5])
+    dgdu = (out, u, p, t, i) -> (out .= [1.0, 0.0])
+    @testset "sensealg = $(nameof(typeof(sensealg)))" for sensealg in (
+            InterpolatingAdjoint(autojacvec = ReverseDiffVJP()),
+            QuadratureAdjoint(autojacvec = ReverseDiffVJP()),
+            GaussAdjoint(autojacvec = ReverseDiffVJP()),
+            GaussKronrodAdjoint(autojacvec = ReverseDiffVJP()),
+        )
+        dp = adjoint_sensitivities(
+            sol, FBDF(); t = [1.0], dgdu_discrete = dgdu, sensealg,
+            abstol = 1.0e-10, reltol = 1.0e-10, tstops = [0.5]
+        )[2]
+        @test vec(dp) ≈ fill(-exp(-1.5) / 2, 2) rtol = 1.0e-4
+    end
+end
+
 @testset "Index-2 Hessenberg with p-dependent constraint" begin
     #   ẏ1 = p1*y2 + z,   ẏ2 = -p2*y1,   0 = y1 - sin(p3*t)
     # Analytic: y1 = sin(p3 t), y2 = y20 + p2 (cos(p3 t) - 1)/p3
