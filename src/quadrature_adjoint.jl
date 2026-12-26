@@ -648,7 +648,8 @@ function _adjoint_sensitivities(
                 )[1]
             end
 
-            if sol.retcode === ReturnCode.Terminated
+            # The loop below handles an event at the end that is twice in `t`.
+            if sol.retcode === ReturnCode.Terminated && !(length(t) > 1 && t[end - 1] == t[end])
                 integrand = update_integrand_and_dgrad(
                     res, sensealg, callback, integrand,
                     adj_prob, sol, dgdu_discrete,

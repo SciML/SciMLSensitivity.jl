@@ -876,16 +876,14 @@ function SciMLBase._concrete_solve_adjoint(
         only_end = length(sol_idxs) <= 1
         _u = sol.u[sol_idxs]
         u = save_idxs === nothing ? _u : [x[save_idxs] for x in _u]
-        ts = current_time(sol, sol_idxs)
+        ts = ts_reverse = current_time(sol, sol_idxs)
+        positions = eachindex(ts)
         out = _sensitivity_solution(sol, u, ts)
     else
-        _out, ts = out_and_ts(sol, saveat, save_start, save_end, cb)
-        out = if save_idxs === nothing
-            out = _sensitivity_solution(sol, state_values(_out), ts)
-        else
-            _outf = getu(_out, save_idxs)
-            out = _sensitivity_solution(sol, _outf(_out), ts)
-        end
+        save_everystep = get(kwargs, :save_everystep, false)
+        _u, ts, ts_reverse, positions = out_and_ts(sol, saveat, save_start, save_end, save_everystep, cb)
+        u = save_idxs === nothing ? _u : [x[save_idxs] for x in _u]
+        out = _sensitivity_solution(sol, u, ts)
         only_end = length(ts) == 1 && ts[1] == _prob.tspan[2]
     end
 
@@ -915,6 +913,8 @@ function SciMLBase._concrete_solve_adjoint(
             nothing
         end
         function df_iip(_out, u, p, t, i)
+            i = positions[i]
+            i == 0 && return fill!(_out, false)
             outtype = _out isa SubArray ?
                 ArrayInterface.parameterless_type(_out.parent) :
                 ArrayInterface.parameterless_type(_out)
@@ -929,26 +929,20 @@ function SciMLBase._concrete_solve_adjoint(
                     # user did sol[end] on only_end
                     x = Δu isa AbstractVectorOfArray ? Δu.u[1] : Δu[1]
                     if _save_idxs isa Number
-                        vx = vec(x)
-                        _out[_save_idxs] .= vx[_save_idxs]
+                        _out[_save_idxs] = only(x)
                     elseif _save_idxs isa Colon
                         vec(_out) .= vec(adapt(outtype, x))
                     else
-                        vec(@view(_out[_save_idxs])) .= adapt(
-                            outtype,
-                            vec(x)[_save_idxs]
-                        )
+                        vec(@view(_out[_save_idxs])) .= adapt(outtype, vec(x))
                     end
                 else
                     Δ isa NoTangent && return
                     if _save_idxs isa Number
-                        x = vec(Δu)
-                        _out[_save_idxs] .= adapt(outtype, @view(x[_save_idxs]))
+                        _out[_save_idxs] = only(Δu)
                     elseif _save_idxs isa Colon
                         vec(_out) .= vec(adapt(outtype, Δu))
                     else
-                        x = vec(Δu)
-                        vec(@view(_out[_save_idxs])) .= adapt(outtype, @view(x[_save_idxs]))
+                        vec(@view(_out[_save_idxs])) .= adapt(outtype, vec(Δu))
                     end
                 end
             else
@@ -959,25 +953,16 @@ function SciMLBase._concrete_solve_adjoint(
                     x = Δ isa AbstractVectorOfArray ? Δu.u[i] :
                         (Δ isa Union{Tangent, NamedTuple} ? Δu[i] : Δ[i])
                     if _save_idxs isa Number
-                        _out[_save_idxs] = x[_save_idxs]
+                        _out[_save_idxs] = only(x)
                     elseif _save_idxs isa Colon
                         vec(_out) .= (x isa NoTangent || x isa ZeroTangent) ? vec(zero(u)) :
                             vec(x)
                     else
-                        vec(@view(_out[_save_idxs])) .= vec(@view(x[_save_idxs]))
+                        vec(@view(_out[_save_idxs])) .= vec(x)
                     end
                 else
                     if _save_idxs isa Number
-                        _out[_save_idxs] = adapt(
-                            outtype,
-                            reshape(
-                                Δ, prod(size(Δ)[1:(end - 1)]),
-                                size(Δ)[end]
-                            )[
-                                _save_idxs,
-                                i,
-                            ]
-                        )
+                        _out[_save_idxs] = Δ[i]
                     elseif _save_idxs isa Colon
                         vec(_out) .= vec(
                             adapt(
@@ -1008,6 +993,8 @@ function SciMLBase._concrete_solve_adjoint(
         end
 
         function df_oop(u, p, t, i; outtype = nothing)
+            i = positions[i]
+            i == 0 && return zero(u)
             (Δu === nothing || Δu isa AbstractZero) && return zero(u)
             if only_end
                 eltype(Δu) <: NoTangent && return
@@ -1099,7 +1086,7 @@ function SciMLBase._concrete_solve_adjoint(
             # override it here.
             du0,
                 dp = adjoint_sensitivities(
-                sol, alg, args...; t = ts,
+                sol, alg, args...; t = ts_reverse,
                 dgdu_discrete = ArrayInterface.ismutable(eltype(state_values(sol))) ?
                     df_iip : df_oop,
                 dgdt_discrete,
@@ -1110,7 +1097,7 @@ function SciMLBase._concrete_solve_adjoint(
         elseif prob isa ODEProblem
             du0,
                 dp = adjoint_sensitivities(
-                sol, alg, args...; t = ts,
+                sol, alg, args...; t = ts_reverse,
                 dgdu_discrete = ArrayInterface.ismutable(eltype(state_values(sol))) ?
                     df_iip : df_oop,
                 dgdt_discrete,
@@ -1122,7 +1109,7 @@ function SciMLBase._concrete_solve_adjoint(
         else
             du0,
                 dp = adjoint_sensitivities(
-                sol, alg, args...; t = ts,
+                sol, alg, args...; t = ts_reverse,
                 dgdu_discrete = ArrayInterface.ismutable(eltype(state_values(sol))) ?
                     df_iip : df_oop,
                 sensealg,

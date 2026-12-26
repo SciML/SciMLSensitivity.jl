@@ -23,7 +23,7 @@ using PreallocationTools: PreallocationTools, get_tmp, DiffCache,
 using PrecompileTools: @compile_workload
 using RandomNumbers: Xorshifts
 using RecursiveArrayTools: RecursiveArrayTools, AbstractDiffEqArray,
-    AbstractVectorOfArray, ArrayPartition, DiffEqArray,
+    AbstractVectorOfArray, ArrayPartition,
     VectorOfArray
 using SciMLJacobianOperators: VecJacOperator, StatefulJacobianOperator
 using SciMLLogging: SciMLLogging, verbosity_to_bool, @SciMLMessage
