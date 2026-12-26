@@ -165,7 +165,52 @@ function ConstructionBase.setproperties(
     )
 end
 
+function _forward_jac_config(f, alg, uf, u0, p)
+    if get_jacmat(alg)
+        alg_autodiff(alg) ||
+            error("Jacobian matrix products only work with automatic differentiation.")
+        tag = typeof(ForwardDiff.Tag(uf, eltype(u0)))
+        seed = ForwardDiff.Dual{tag}.(
+            u0, [ntuple(x -> zero(eltype(u0)), length(p)) for i in eachindex(u0)]
+        )
+        return seed, similar(seed)
+    elseif get_jacvec(alg)
+        alg_autodiff(alg) || return similar(u0), similar(u0)
+        # `(seed, buffer)` for the automatic `jac*vec`
+        tag = typeof(ForwardDiff.Tag(jacobianvec!, eltype(u0)))
+        seed = ForwardDiff.Dual{tag}.(u0, u0)
+        return seed, similar(seed)
+    elseif SciMLBase.has_jac(f)
+        return nothing
+    else
+        return build_jac_config(alg, uf, u0)
+    end
+end
+
+# Copy of `S` whose caches have element type `T`
+function _with_cache_eltype(S::ODEForwardSensitivityFunction, ::Type{T}, p, t) where {T}
+    u0 = zero(T.(S.f_cache))
+    uf = SciMLBase.UJacobianWrapper(unwrapped_f(S.f), t, S.uf.p)
+    pf = SciMLBase.ParamJacobianWrapper(unwrapped_f(S.f), t, copy(u0))
+    jac_config = _forward_jac_config(S.f, S.alg, uf, u0, p)
+    paramjac_config = SciMLBase.has_paramjac(S.f) ? nothing :
+        build_param_jac_config(S.alg, pf, u0, p)
+    return ODEForwardSensitivityFunction(
+        S.f, S.analytic, S.tgrad, S.original_jac, S.jac, S.jac_prototype,
+        S.sparsity, S.paramjac, S.Wfact, S.Wfact_t, uf, pf, u0, jac_config,
+        paramjac_config, S.alg, p, copy(u0), S.mass_matrix, S.isautojacvec,
+        S.isautojacmat, S.colorvec, nothing
+    )
+end
+
 function (S::ODEForwardSensitivityFunction)(du, u, p, t)
+    # Stiff solvers differentiate this function, so `u` or `t` can be dual numbers
+    # which the preallocated caches cannot hold.
+    T = promote_type(eltype(S.pJ), eltype(u), typeof(t))
+    if T <: ForwardDiff.Dual && T !== eltype(S.pJ)
+        _p = T.(p)
+        return _with_cache_eltype(S, T, _p, t)(du, T.(u), _p, t)
+    end
     y = @view u[1:(S.numindvar)] # These are the independent variables
     dy = @view du[1:(S.numindvar)]
     S.f(dy, y, p, t) # Make the first part be the ODE
@@ -484,39 +529,11 @@ function _ODEForwardSensitivityProblem(
         throw(ForwardSensitivityParameterCompatibilityError())
     end
 
-    uf = SciMLBase.UJacobianWrapper(unwrapped_f(f), tspan[1], p)
-    pf = SciMLBase.ParamJacobianWrapper(unwrapped_f(f), tspan[1], copy(u0))
-    if isautojacmat
-        if alg_autodiff(alg)
-            jac_config_seed = ForwardDiff.Dual{
-                typeof(uf),
-            }.(
-                u0,
-                [
-                    ntuple(x -> zero(eltype(u0)), length(p))
-                        for i in eachindex(u0)
-                ]
-            )
-            jac_config_buffer = similar(jac_config_seed)
-            jac_config = jac_config_seed, jac_config_buffer
-        else
-            error("Jacobian matrix products only work with automatic differentiation.")
-        end
-    elseif isautojacvec
-        if alg_autodiff(alg)
-            # if we are using automatic `jac*vec`, then we need to use a `jac_config`
-            # that is a tuple in the form of `(seed, buffer)`
-            jac_config_seed = ForwardDiff.Dual{typeof(jacobianvec!)}.(u0, u0)
-            jac_config_buffer = similar(jac_config_seed)
-            jac_config = jac_config_seed, jac_config_buffer
-        else
-            jac_config = (similar(u0), similar(u0))
-        end
-    elseif SciMLBase.has_jac(f)
-        jac_config = nothing
-    else
-        jac_config = build_jac_config(alg, uf, u0)
-    end
+    # The solver's time type, which `tspan[1]` alone is not for e.g. `(0, 2pi)`
+    t0 = float(first(promote(tspan...)))
+    uf = SciMLBase.UJacobianWrapper(unwrapped_f(f), t0, p)
+    pf = SciMLBase.ParamJacobianWrapper(unwrapped_f(f), t0, copy(u0))
+    jac_config = _forward_jac_config(f, alg, uf, u0, p)
 
     if SciMLBase.has_paramjac(f)
         paramjac_config = nothing
