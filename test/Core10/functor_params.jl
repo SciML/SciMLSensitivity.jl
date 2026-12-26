@@ -163,3 +163,19 @@ end
         end
     end
 end
+
+@testset "GaussAdjoint preserves nested NamedTuple gradients" begin
+    drift(u, p, t) = p.drift.rate .* u .+ p.forcing.bias
+    p = (drift = (rate = [2log(2)],), forcing = (bias = [0.0],))
+    tspan = (0.0, 0.5)
+    sensealg = GaussAdjoint(autojacvec = ZygoteVJP())
+    (grad,) = Zygote.gradient(p) do p
+        prob = ODEProblem(drift, [1.0], tspan, p)
+        sol = solve(prob, Tsit5(); sensealg, abstol = 1.0e-10, reltol = 1.0e-10)
+        return only(last(sol.u))
+    end
+
+    @test grad isa typeof(p)
+    @test only(grad.drift.rate) ≈ 1.0
+    @test only(grad.forcing.bias) ≈ inv(2log(2))
+end
