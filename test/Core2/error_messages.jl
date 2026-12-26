@@ -3,6 +3,11 @@ using SciMLBase: SteadyStateProblem
 using Test, ForwardDiff, SteadyStateDiffEq
 import Tracker, ReverseDiff, ChainRulesCore
 
+@testset "ReverseDiff GPU compatibility" begin
+    err = SciMLSensitivity.ReverseDiffGPUStateCompatibilityError()
+    @test sprint(showerror, err) == SciMLSensitivity.REVERSEDIFF_ADJOINT_GPU_COMPATIBILITY_MESSAGE
+end
+
 function fiip(du, u, p, t)
     du[1] = dx = p[1] * u[1] - p[2] * u[1] * u[2]
     du[2] = dy = -p[3] * u[2] + p[4] * u[1] * u[2]
