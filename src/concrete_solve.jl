@@ -53,6 +53,21 @@ function _probe_enzyme_vjp(mode, f, repack, u, p, t)
     return nothing
 end
 
+function _probe_oop_enzyme_vjp(mode, f, repack, u, tunables, p, t)
+    λ = zero(u)
+    Enzyme.gradient(
+        mode, _enzyme_vecjac_dot, Enzyme.Const(f), copy(u),
+        Enzyme.Const(p), Enzyme.Const(t), Enzyme.Const(λ)
+    )
+    if !(p === nothing || p isa SciMLBase.NullParameters)
+        Enzyme.gradient(
+            mode, _enzyme_vecpjac_dot, Enzyme.Const(f), Enzyme.Const(repack),
+            Enzyme.Const(copy(u)), copy(tunables), Enzyme.Const(t), Enzyme.Const(λ)
+        )
+    end
+    return nothing
+end
+
 function inplace_vjp(prob, u0, p, verbose, repack)
     # The probes below call `f(du, u, p, t)` and thus cannot handle DAE
     # residuals `f(res, du, u, p, t)`; the DAE residual vjp machinery
@@ -257,35 +272,77 @@ function automatic_sensealg_choice(
             length(u0) + length(tunables) <= 100
         ForwardDiffSensitivity()
     elseif u0 isa GPUArraysCore.AbstractGPUArray || !DiffEqBase.isinplace(prob)
-        # only Zygote is GPU compatible and fast
-        # so if out-of-place, try Zygote
+        # only Zygote is GPU compatible and fast. On CPU out-of-place problems,
+        # probe Enzyme first since it supports the out-of-place VJPs used by the
+        # continuous adjoints.
+        vjp = nothing
+        vjp_warn = _verbose && have_not_warned_vjp[]
 
-        vjp = try
-            p = prob.p
-            y = prob.u0
-            f = prob.f
-            t = prob.tspan[1]
-            λ = zero(prob.u0)
-
-            if p === nothing || p isa SciMLBase.NullParameters
-                _dy, back = Zygote.pullback(y) do u
-                    vec(f(u, p, t))
-                end
-                tmp1 = back(λ)
+        if prob isa SciMLBase.AbstractODEProblem &&
+                !(u0 isa GPUArraysCore.AbstractGPUArray) &&
+                !DiffEqBase.isinplace(prob) &&
+                !(isfunctor(original_p) && !(original_p isa AbstractArray) && !isscimlstructure(original_p))
+            f = unwrapped_f(prob.f)
+            t0 = prob.tspan[1]
+            ez = try
+                _probe_oop_enzyme_vjp(Enzyme.Reverse, f, repack, u0, tunables, original_p, t0)
+                true
+            catch
+                false
+            end
+            if ez
+                vjp = EnzymeVJP()
             else
-                _dy, back = Zygote.pullback(y, p) do u, p
-                    vec(f(u, p, t))
+                erz = try
+                    _probe_oop_enzyme_vjp(
+                        Enzyme.set_runtime_activity(Enzyme.Reverse), f, repack, u0, tunables, original_p, t0
+                    )
+                    true
+                catch e
+                    if vjp_warn
+                        @warn "Potential performance improvement omitted. EnzymeVJP tried and failed in the automated AD choice algorithm. To show the stack trace, set SciMLSensitivity.STACKTRACE_WITH_VJPWARN[] = true. To turn off this printing, add `verbose = false` to the `solve` call.\n"
+                        STACKTRACE_WITH_VJPWARN[] && showerror(stderr, e)
+                        println()
+                        have_not_warned_vjp[] = false
+                    end
+                    false
                 end
-                tmp1, tmp2 = back(λ)
+                if erz
+                    vjp = EnzymeVJP(; mode = Enzyme.set_runtime_activity(Enzyme.Reverse))
+                end
             end
-            ZygoteVJP()
-        catch e
-            if _verbose
-                @warn "Potential performance improvement omitted. ZygoteVJP tried and failed in the automated AD choice algorithm. To show the stack trace, set SciMLSensitivity.STACKTRACE_WITH_VJPWARN[] = true. To turn off this printing, add `verbose = false` to the `solve` call.\n"
-                STACKTRACE_WITH_VJPWARN[] && showerror(stderr, e)
-                println()
+        end
+
+        # so if out-of-place and Enzyme is unavailable, try Zygote
+        if vjp === nothing
+            vjp = try
+                p = prob.p
+                y = prob.u0
+                f = prob.f
+                t = prob.tspan[1]
+                λ = zero(prob.u0)
+
+                if p === nothing || p isa SciMLBase.NullParameters
+                    _dy, back = Zygote.pullback(y) do u
+                        vec(f(u, p, t))
+                    end
+                    tmp1 = back(λ)
+                else
+                    _dy, back = Zygote.pullback(y, p) do u, p
+                        vec(f(u, p, t))
+                    end
+                    tmp1, tmp2 = back(λ)
+                end
+                ZygoteVJP()
+            catch e
+                if vjp_warn
+                    @warn "Potential performance improvement omitted. ZygoteVJP tried and failed in the automated AD choice algorithm. To show the stack trace, set SciMLSensitivity.STACKTRACE_WITH_VJPWARN[] = true. To turn off this printing, add `verbose = false` to the `solve` call.\n"
+                    STACKTRACE_WITH_VJPWARN[] && showerror(stderr, e)
+                    println()
+                    have_not_warned_vjp[] = false
+                end
+                false
             end
-            false
         end
 
         if vjp == false
@@ -299,10 +356,11 @@ function automatic_sensealg_choice(
                 end
                 ReverseDiffVJP()
             catch e
-                if _verbose
+                if vjp_warn
                     @warn "Potential performance improvement omitted. ReverseDiffVJP tried and failed in the automated AD choice algorithm. To show the stack trace, set SciMLSensitivity.STACKTRACE_WITH_VJPWARN[] = true. To turn off this printing, add `verbose = false` to the `solve` call.\n"
                     STACKTRACE_WITH_VJPWARN[] && showerror(stderr, e)
                     println()
+                    have_not_warned_vjp[] = false
                 end
                 false
             end
@@ -329,18 +387,20 @@ function automatic_sensealg_choice(
                 end
                 TrackerVJP()
             catch e
-                if _verbose
+                if vjp_warn
                     @warn "Potential performance improvement omitted. TrackerVJP tried and failed in the automated AD choice algorithm. To show the stack trace, set SciMLSensitivity.STACKTRACE_WITH_VJPWARN[] = true. To turn off this printing, add `verbose = false` to the `solve` call.\n"
                     STACKTRACE_WITH_VJPWARN[] && showerror(stderr, e)
                     println()
+                    have_not_warned_vjp[] = false
                 end
                 false
             end
         end
 
         if vjp isa Bool
-            if _verbose
+            if vjp_warn
                 @warn "Reverse-Mode AD VJP choices all failed. Falling back to numerical VJPs"
+                have_not_warned_vjp[] = false
             end
 
             if p === nothing || p === SciMLBase.NullParameters()
