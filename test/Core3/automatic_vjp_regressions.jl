@@ -1,4 +1,4 @@
-using OrdinaryDiffEq, SciMLSensitivity, Test, Zygote
+using OrdinaryDiffEq, SciMLSensitivity, Test, Zygote, Statistics
 using ChainRulesCore: ChainRulesCore, ignore_derivatives
 
 callback_scale(x) = x
@@ -15,11 +15,11 @@ ChainRulesCore.rrule(::typeof(callback_scale), x) = error("Zygote VJP unavailabl
     @testset "automatic out-of-place VJP with callbacks" begin
         rhs(u, p, t) = p[1] .* u
         rhs_no_zygote(u, p, t) = callback_scale(p[1]) .* u
-        constant = zeros(105)
+        constant = fill(2.0, 105)
         condition(u, t, integrator) = t == 0.1
         function affect!(integrator)
             values = integrator.u[1] > 0 ? integrator.u : constant
-            integrator.u[1] = sum(values) / length(values)
+            integrator.u[1] = mean(values)
         end
         cb = DiscreteCallback(condition, affect!)
         p = [0.3, 0.5]
