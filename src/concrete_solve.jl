@@ -1528,6 +1528,128 @@ function Base.showerror(io::IO, e::ForwardDiffSensitivityParameterCompatibilityE
     return print(io, FORWARDDIFF_SENSITIVITY_PARAMETER_COMPATIBILITY_MESSAGE)
 end
 
+# Seeding `u0` and `p` together compiles and solves the dual problem once instead of twice
+# A `p`-only gradient also pays for the `u0` partials, so this needs `length(u0) <= length(p)`
+function _use_single_dual_solve(prob, ::ForwardDiffSensitivity{CS}, u0, p, tunables) where {CS}
+    return CS === 0 && !(p === nothing || p isa SciMLBase.NullParameters) &&
+        u0 isa Union{Number, Array} && tunables isa Array &&
+        eltype(u0) === eltype(tunables) && eltype(u0) <: AbstractFloat &&
+        length(u0) <= length(tunables) && length(u0) + length(tunables) <= 12 &&
+        !SciMLBase.has_initialization_data(prob.f)
+end
+
+# Solve the dual problem and contract the sensitivities at the times `ts` with `Δ`
+function _forwarddiff_dual_vjp(
+        prob, alg, sensealg, p, u0dual, pdual, Δ, ts, zeroJv, args, kwargs
+    )
+    if (
+            convert_tspan(sensealg) === nothing &&
+                haskey(kwargs, :callback) && has_continuous_callback(kwargs[:callback])
+        ) ||
+            (convert_tspan(sensealg) !== nothing && convert_tspan(sensealg))
+        tspandual = convert.(eltype(pdual), prob.tspan)
+    else
+        tspandual = prob.tspan
+    end
+
+    ## Force recompile mode because it won't handle the duals
+    ## Would require a manual tag to be applied
+    _f = _dual_f(prob.f, eltype(pdual))
+
+    _p = if p isa SciMLBase.NullParameters
+        p
+    else
+        SciMLStructures.replace(Tunable(), p, pdual)
+    end
+
+    # use the callback from kwargs, not prob
+    # When the problem carries initialization data, `u0` is a derived
+    # quantity: a single `remake(prob; u0, p)` runs initialization and
+    # recomputes `u0` from `p`, discarding the seeded duals and leaving
+    # this chunk of `du0` identically zero. Setting `p` first and `u0`
+    # second keeps the seed, because the `u0`-only `remake` is what
+    # writes it back into the parameter object (for MTK, into the
+    # `Initial(x)` parameters that initialization reads).
+    _prob = if SciMLBase.has_initialization_data(prob.f)
+        _pprob = remake(
+            prob, f = _f, p = _p, tspan = tspandual, callback = nothing
+        )
+        remake(_pprob, u0 = u0dual)
+    else
+        remake(
+            prob, f = _f, u0 = u0dual,
+            p = _p,
+            tspan = tspandual, callback = nothing
+        )
+    end
+
+    if _prob isa SDEProblem
+        _prob = remake(
+            _prob;
+            g = unwrapped_f(_prob.g),
+            noise_rate_prototype = _prob.noise_rate_prototype === nothing ?
+                nothing :
+                convert.(
+                    eltype(pdual), _prob.noise_rate_prototype
+                )
+        )
+    end
+
+    _sol = solve(_prob, alg, args...; saveat = ts, wrap = Val(false), kwargs...)
+    _, du = extract_local_sensitivities(_sol, sensealg, Val(true))
+
+    if haskey(kwargs, :callback)
+        # handle bounds errors: ForwardDiffSensitivity uses dual numbers, so there
+        # can be more or less time points in the primal solution
+        # than in the solution using dual numbers when adaptive solvers are used.
+        # First step: filter all values, so that only time steps that actually occur
+        # in the primal are left. This is for example necessary when `terminate!`
+        # is used.
+        idxs = findall(t -> t ∈ ts, current_time(_sol))
+        _ts = current_time(_sol, idxs)
+        # after this filtering step, we might end up with a too large amount of indices.
+        # For example, if a callback saved values in the primal, then we now potentially
+        # save it by `saveat` and by `save_positions` of the callback.
+        # Second step. Drop these duplicates values.
+        if length(idxs) != length(ts)
+            for i in (length(_ts) - 1):-1:2
+                if _ts[i] == _ts[i + 1] && _ts[i] == _ts[i - 1]
+                    deleteat!(idxs, i)
+                end
+            end
+        end
+        _du = @view du[idxs]
+    else
+        _du = du
+    end
+
+    return sum(eachindex(_du)) do i
+        J = _du[i]
+        if Δ isa AbstractVector
+            v = Δ[i]
+        elseif Δ isa AbstractVectorOfArray || Δ isa Tangent
+            v = Δ.u[i]
+        elseif Δ isa AbstractMatrix
+            v = @view Δ[:, i]
+        elseif Δ isa Number
+            v = fill(Δ, size(J, 1))
+        else
+            v = @view Δ[.., i]
+        end
+        if !(Δ isa NoTangent || v isa ZeroTangent)
+            if u0dual isa Number
+                ForwardDiff.value.(J'v)
+            elseif v isa Union{Tangent, NamedTuple}
+                ForwardDiff.value.(J'vec(unthunk(v.x)))
+            else
+                ForwardDiff.value.(J'vec(v))
+            end
+        else
+            zeroJv
+        end
+    end
+end
+
 # Generic Fallback for ForwardDiff
 function SciMLBase._concrete_solve_adjoint(
         prob::Union{
@@ -1794,123 +1916,10 @@ function SciMLBase._concrete_solve_adjoint(
                     pdual = convert.(eltype(u0dual), tunables)
                 end
 
-                if (
-                        convert_tspan(sensealg) === nothing &&
-                            (
-                            (
-                                haskey(kwargs, :callback) &&
-                                    has_continuous_callback(kwargs[:callback])
-                            )
-                        )
-                    ) ||
-                        (convert_tspan(sensealg) !== nothing && convert_tspan(sensealg))
-                    tspandual = convert.(eltype(pdual), prob.tspan)
-                else
-                    tspandual = prob.tspan
-                end
-
-                ## Force recompile mode because it won't handle the duals
-                ## Would require a manual tag to be applied
-                _f = _dual_f(prob.f, eltype(pdual))
-
-                _p = if p isa SciMLBase.NullParameters
-                    p
-                else
-                    SciMLStructures.replace(Tunable(), p, pdual)
-                end
-
-                # use the callback from kwargs, not prob
-                # When the problem carries initialization data, `u0` is a derived
-                # quantity: a single `remake(prob; u0, p)` runs initialization and
-                # recomputes `u0` from `p`, discarding the seeded duals and leaving
-                # this chunk of `du0` identically zero. Setting `p` first and `u0`
-                # second keeps the seed, because the `u0`-only `remake` is what
-                # writes it back into the parameter object (for MTK, into the
-                # `Initial(x)` parameters that initialization reads).
-                _prob = if SciMLBase.has_initialization_data(prob.f)
-                    _pprob = remake(
-                        prob, f = _f, p = _p, tspan = tspandual, callback = nothing
-                    )
-                    remake(_pprob, u0 = u0dual)
-                else
-                    remake(
-                        prob, f = _f, u0 = u0dual,
-                        p = _p,
-                        tspan = tspandual, callback = nothing
-                    )
-                end
-
-                if _prob isa SDEProblem
-                    _prob = remake(
-                        _prob;
-                        g = unwrapped_f(_prob.g),
-                        noise_rate_prototype = _prob.noise_rate_prototype === nothing ?
-                            nothing :
-                            convert.(
-                                eltype(pdual), _prob.noise_rate_prototype
-                            )
-                    )
-                end
-
-                if saveat isa Number
-                    _saveat = prob.tspan[1]:saveat:prob.tspan[2]
-                else
-                    _saveat = saveat
-                end
-
-                _sol = solve(_prob, alg, args...; saveat = ts, wrap = Val(false), kwargs...)
-                _, du = extract_local_sensitivities(_sol, sensealg, Val(true))
-
-                if haskey(kwargs, :callback)
-                    # handle bounds errors: ForwardDiffSensitivity uses dual numbers, so there
-                    # can be more or less time points in the primal solution
-                    # than in the solution using dual numbers when adaptive solvers are used.
-                    # First step: filter all values, so that only time steps that actually occur
-                    # in the primal are left. This is for example necessary when `terminate!`
-                    # is used.
-                    idxs = findall(t -> t ∈ ts, current_time(_sol))
-                    _ts = current_time(_sol, idxs)
-                    # after this filtering step, we might end up with a too large amount of indices.
-                    # For example, if a callback saved values in the primal, then we now potentially
-                    # save it by `saveat` and by `save_positions` of the callback.
-                    # Second step. Drop these duplicates values.
-                    if length(idxs) != length(ts)
-                        for i in (length(_ts) - 1):-1:2
-                            if _ts[i] == _ts[i + 1] && _ts[i] == _ts[i - 1]
-                                deleteat!(idxs, i)
-                            end
-                        end
-                    end
-                    _du = @view du[idxs]
-                else
-                    _du = du
-                end
-
-                _du0 = sum(eachindex(_du)) do i
-                    J = _du[i]
-                    if Δ isa AbstractVector
-                        v = Δ[i]
-                    elseif Δ isa AbstractVectorOfArray || Δ isa Tangent
-                        v = Δ.u[i]
-                    elseif Δ isa AbstractMatrix
-                        v = @view Δ[:, i]
-                    elseif Δ isa Number
-                        v = fill(Δ, size(J, 1))
-                    else
-                        v = @view Δ[.., i]
-                    end
-                    if !(Δ isa NoTangent || v isa ZeroTangent)
-                        if u0 isa Number
-                            ForwardDiff.value.(J'v)
-                        elseif v isa Union{Tangent, NamedTuple}
-                            ForwardDiff.value.(J'vec(unthunk(v.x)))
-                        else
-                            ForwardDiff.value.(J'vec(v))
-                        end
-                    else
-                        zero(u0)
-                    end
-                end
+                _du0 = _forwarddiff_dual_vjp(
+                    prob, alg, sensealg, p, u0dual, pdual, Δ, ts, zero(u0),
+                    args, kwargs
+                )
 
                 if !(u0 isa Number)
                     push!(du0parts, vec(_du0))
@@ -1922,6 +1931,23 @@ function SciMLBase._concrete_solve_adjoint(
             else
                 ArrayInterface.restructure(u0, reduce(vcat, du0parts))
             end
+        end
+
+        # The thunks above stay unevaluated when one solve gives both gradients
+        if _use_single_dual_solve(prob, sensealg, u0, p, tunables)
+            nu = length(u0)
+            duals = seed_duals(
+                vcat(u0 isa Number ? u0 : vec(u0), vec(tunables)), prob.f,
+                ForwardDiff.Chunk{nu + length(tunables)}()
+            )
+            u0dual = u0 isa Number ? duals[1] :
+                ArrayInterface.restructure(u0, duals[1:nu])
+            grad = _forwarddiff_dual_vjp(
+                prob, alg, sensealg, p, u0dual, duals[(nu + 1):end], Δ, ts,
+                zeros(eltype(tunables), length(duals)), args, kwargs
+            )
+            du0 = u0 isa Number ? grad[1] : ArrayInterface.restructure(u0, grad[1:nu])
+            dp = grad[(nu + 1):end]
         end
 
         _,
