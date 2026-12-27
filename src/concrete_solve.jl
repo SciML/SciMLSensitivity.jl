@@ -325,7 +325,7 @@ function automatic_sensealg_choice(
                     true
                 catch e
                     if vjp_warn
-                        @warn "Potential performance improvement omitted. EnzymeVJP tried and failed in the automated AD choice algorithm. To show the stack trace, set SciMLSensitivity.STACKTRACE_WITH_VJPWARN[] = true. To turn off this printing, add `verbose = false` to the `solve` call.\n"
+                        @warn "Potential performance improvement omitted. EnzymeVJP tried and failed in the automated AD choice algorithm. To show the stack trace, set SciMLSensitivity.STACKTRACE_WITH_VJPWARN[] = true. For OrdinaryDiffEq, silence this warning with `verbose = DEVerbosity(SciMLLogging.None())`.\n"
                         STACKTRACE_WITH_VJPWARN[] && showerror(stderr, e)
                         println()
                         have_not_warned_vjp[] = false

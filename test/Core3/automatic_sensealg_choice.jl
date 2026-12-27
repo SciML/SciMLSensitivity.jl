@@ -141,13 +141,12 @@ function fallback_roundtrip_rhs(u, p, t)
     seekstart(io)
     x0 = read(io, eltype(u))
     close(io)
-    return vcat(sin(x0) * p[1] * u[2], -u[2] + p[2], 0.5 .* u[3:end])
+    x = fetch(@async sin(x0))
+    return vcat(x * p[1] * u[2], -u[2] + p[2], 0.5 .* u[3:end])
 end
 
 # The state length keeps this problem above the ForwardDiffSensitivity size cutoff.
-# The binary round trip is the floating-point identity, but none of the probed
-# reverse-mode VJP backends can differentiate through it, so it exercises the
-# numerical fallback warning path.
+# The binary round trip and task exercise the numerical fallback warning path.
 function fallback_roundtrip_problem()
     u0 = vcat(1.0, 0.5, zeros(99))
     p = [0.3, 0.2]
@@ -220,6 +219,7 @@ end
         @test all(isfinite, grad1)
         @test all(isfinite, grad2)
         @test vjp_warning_counts(log1) == (; tried = 4, fallback = 1)
+        @test occursin("verbose = DEVerbosity(SciMLLogging.None())", log1)
         @test vjp_warning_counts(log2) == (; tried = 0, fallback = 0)
     end
 
