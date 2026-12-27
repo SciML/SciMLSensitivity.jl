@@ -229,7 +229,7 @@ function automatic_sensealg_choice(
             SciMLBase.AbstractODEProblem,
             SciMLBase.AbstractSDEProblem,
         },
-        u0, p, verbose, repack, original_p = p
+        u0, p, verbose, repack, original_p = p; allow_oop_enzyme = true
     )
     # Get verbosity for sensitivity VJP choice warnings
     _verbose = _get_sensitivity_vjp_verbose(verbose)
@@ -272,13 +272,38 @@ function automatic_sensealg_choice(
             length(u0) + length(tunables) <= 100
         ForwardDiffSensitivity()
     elseif u0 isa GPUArraysCore.AbstractGPUArray || !DiffEqBase.isinplace(prob)
-        # only Zygote is GPU compatible and fast. On CPU out-of-place problems,
-        # probe Enzyme first since it supports the out-of-place VJPs used by the
-        # continuous adjoints.
-        vjp = nothing
         vjp_warn = _verbose && have_not_warned_vjp[]
 
-        if prob isa SciMLBase.AbstractODEProblem &&
+        vjp = try
+            p = prob.p
+            y = prob.u0
+            f = prob.f
+            t = prob.tspan[1]
+            λ = zero(prob.u0)
+
+            if p === nothing || p isa SciMLBase.NullParameters
+                _dy, back = Zygote.pullback(y) do u
+                    vec(f(u, p, t))
+                end
+                tmp1 = back(λ)
+            else
+                _dy, back = Zygote.pullback(y, p) do u, p
+                    vec(f(u, p, t))
+                end
+                tmp1, tmp2 = back(λ)
+            end
+            ZygoteVJP()
+        catch e
+            if vjp_warn
+                @warn "Potential performance improvement omitted. ZygoteVJP tried and failed in the automated AD choice algorithm. To show the stack trace, set SciMLSensitivity.STACKTRACE_WITH_VJPWARN[] = true. To turn off this printing, add `verbose = false` to the `solve` call.\n"
+                STACKTRACE_WITH_VJPWARN[] && showerror(stderr, e)
+                println()
+                have_not_warned_vjp[] = false
+            end
+            false
+        end
+
+        if vjp === false && allow_oop_enzyme && prob isa SciMLBase.AbstractODEProblem &&
                 !(u0 isa GPUArraysCore.AbstractGPUArray) &&
                 !DiffEqBase.isinplace(prob) &&
                 !(isfunctor(original_p) && !(original_p isa AbstractArray) && !isscimlstructure(original_p))
@@ -310,38 +335,6 @@ function automatic_sensealg_choice(
                 if erz
                     vjp = EnzymeVJP(; mode = Enzyme.set_runtime_activity(Enzyme.Reverse))
                 end
-            end
-        end
-
-        # so if out-of-place and Enzyme is unavailable, try Zygote
-        if vjp === nothing
-            vjp = try
-                p = prob.p
-                y = prob.u0
-                f = prob.f
-                t = prob.tspan[1]
-                λ = zero(prob.u0)
-
-                if p === nothing || p isa SciMLBase.NullParameters
-                    _dy, back = Zygote.pullback(y) do u
-                        vec(f(u, p, t))
-                    end
-                    tmp1 = back(λ)
-                else
-                    _dy, back = Zygote.pullback(y, p) do u, p
-                        vec(f(u, p, t))
-                    end
-                    tmp1, tmp2 = back(λ)
-                end
-                ZygoteVJP()
-            catch e
-                if vjp_warn
-                    @warn "Potential performance improvement omitted. ZygoteVJP tried and failed in the automated AD choice algorithm. To show the stack trace, set SciMLSensitivity.STACKTRACE_WITH_VJPWARN[] = true. To turn off this printing, add `verbose = false` to the `solve` call.\n"
-                    STACKTRACE_WITH_VJPWARN[] && showerror(stderr, e)
-                    println()
-                    have_not_warned_vjp[] = false
-                end
-                false
             end
         end
 
@@ -618,7 +611,8 @@ function SciMLBase._concrete_solve_adjoint(
         originator::SciMLBase.ADOriginator, args...;
         verbose = SciMLLogging.Standard(), kwargs...
     )
-    has_cb = _has_effective_callback(get(kwargs, :callback, nothing))
+    has_cb = _has_effective_callback(get(kwargs, :callback, nothing)) ||
+        _has_effective_callback(get(prob.kwargs, :callback, nothing))
 
     if !(p === nothing || p isa SciMLBase.NullParameters)
         if !isscimlstructure(p) && !isfunctor(p)
@@ -636,7 +630,9 @@ function SciMLBase._concrete_solve_adjoint(
         throw(SciMLStructuresCompatibilityError())
     end
 
-    default_sensealg = automatic_sensealg_choice(prob, u0, tunables, verbose, repack, p)
+    default_sensealg = automatic_sensealg_choice(
+        prob, u0, tunables, verbose, repack, p; allow_oop_enzyme = !has_cb
+    )
     if has_cb && default_sensealg isa AbstractAdjointSensitivityAlgorithm &&
             !(typeof(default_sensealg.autojacvec) <: Union{EnzymeVJP, ReverseDiffVJP, ReactantVJP})
         default_sensealg = setvjp(default_sensealg, ReverseDiffVJP())

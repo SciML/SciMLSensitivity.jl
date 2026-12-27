@@ -1,5 +1,6 @@
 using Lux, ComponentArrays, OrdinaryDiffEq, SciMLSensitivity, Random, Test
 using SciMLStructures, DifferentiationInterface, ForwardDiff, Logging, ReverseDiff, SciMLLogging
+using DiffEqBase: DEVerbosity
 
 # Only import Zygote on Julia <= 1.11
 if VERSION <= v"1.11"
