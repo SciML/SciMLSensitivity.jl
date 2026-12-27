@@ -79,17 +79,21 @@ end
         f, f.colorvec, needs_jac
     )
     (; diffcache, y, sol, λ, vjp, linsolve) = sense
+    J = diffcache.J
     if needs_jac
+        if J isa DiffCache
+            J = get_tmp(J, y)
+        end
         if SciMLBase.has_jac(f)
-            f.jac(diffcache.J, y, p, nothing)
+            f.jac(J, y, p, nothing)
         else
             if DiffEqBase.isinplace(sol.prob)
                 jacobian!(
-                    diffcache.J, diffcache.uf, y, diffcache.f_cache,
+                    J, diffcache.uf, y, diffcache.f_cache,
                     sensealg, diffcache.jac_config
                 )
             else
-                diffcache.J .= jacobian(diffcache.uf, y, sensealg)
+                J .= jacobian(diffcache.uf, y, sensealg)
             end
         end
     end
@@ -149,9 +153,7 @@ end
         )
     else
         if !isempty(y)
-            J_ = diffcache.J isa PreallocationTools.DiffCache ? diffcache.J.du' :
-                diffcache.J'
-            linear_problem = LinearProblem(J_, vec(dgdu_val'); u0 = vec(λ))
+            linear_problem = LinearProblem(J', vec(dgdu_val'); u0 = vec(λ))
             solve(
                 linear_problem, linsolve; alias = LinearAliasSpecifier(alias_A = true),
                 sensealg.linsolve_kwargs...

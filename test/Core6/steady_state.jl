@@ -2,6 +2,7 @@ using Test, LinearAlgebra
 using SciMLSensitivity, SteadyStateDiffEq, DiffEqBase, NLsolve
 using OrdinaryDiffEq, NonlinearSolve, ForwardDiff, Calculus, Random, Reactant
 using OrdinaryDiffEqRosenbrock: Rodas5
+import Zygote
 Random.seed!(12345)
 
 using Enzyme
@@ -21,7 +22,6 @@ if VERSION >= v"1.12"
         return grad[1], grad[2]
     end
 else
-    using Zygote
     function compute_gradient(f, x)
         return Zygote.gradient(f, x)[1]
     end
@@ -594,6 +594,14 @@ end
             @test res1oop[1] ≈ dp2oop[1] rtol = 1.0e-10
         end
     end  # VERSION < v"1.12"
+end
+
+@testset "Out-of-place nonlinear Zygote pullback" begin
+    f(u, p) = u .* u .- p[1]
+    r(p) = solve(NonlinearProblem(f, [1.0, 1.0], p)).u
+    y, back = Zygote.pullback(r, [2.0])
+    @test y ≈ fill(sqrt(2.0), 2)
+    @test only(back([2.0, 2.0])) ≈ [sqrt(2.0)]
 end
 
 @testset "NonlinearProblem" begin
