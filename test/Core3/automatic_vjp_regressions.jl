@@ -24,7 +24,7 @@ ChainRulesCore.rrule(::typeof(callback_scale), x) = error("Zygote VJP unavailabl
         cb = DiscreteCallback(condition, affect!)
         p = [0.3, 0.5]
         function loss(prob, p; kwargs...)
-            return sum(solve(remake(prob; p), Tsit5(); saveat = [0.2], tstops = [0.1], abstol = 1.0e-10, reltol = 1.0e-10, kwargs...))
+            return sum(solve(remake(prob; p), Tsit5(); saveat = [0.2], tstops = [0.1], abstol = 1.0e-10, reltol = 1.0e-10, kwargs...).u[end])
         end
         for f in (rhs, rhs_no_zygote), stored in (false, true)
             problem = stored ? ODEProblem(f, ones(105), (0.0, 0.2), p; callback = cb) :
