@@ -1,6 +1,7 @@
 using Test, LinearAlgebra
 using SciMLSensitivity, SteadyStateDiffEq, DiffEqBase, NLsolve
 using OrdinaryDiffEq, NonlinearSolve, ForwardDiff, Calculus, Random, Reactant
+import SciMLBase
 using OrdinaryDiffEqRosenbrock: Rodas5
 import Zygote
 Random.seed!(12345)
@@ -594,6 +595,40 @@ end
             @test res1oop[1] ≈ dp2oop[1] rtol = 1.0e-10
         end
     end  # VERSION < v"1.12"
+end
+
+struct PromotedRootSolver <: SciMLBase.AbstractNonlinearAlgorithm end
+
+function SciMLBase.__solve(prob::SciMLBase.NonlinearProblem, alg::PromotedRootSolver; kwargs...)
+    p = prob.p
+    u = Float64[(p[1] - p[2] / 3) / 2, p[2] / 3]
+    resid = similar(u)
+    prob.f(resid, u, p)
+    return SciMLBase.build_solution(prob, alg, u, resid; retcode = SciMLBase.ReturnCode.Success)
+end
+
+@testset "Promoted nonlinear root adjoint" begin
+    function f!(du, u, p)
+        du[1] = 2u[1] + u[2] - p[1]
+        du[2] = 3u[2] - p[2]
+        return nothing
+    end
+    function dgdu!(out, u, p, t, i)
+        out .= [4, -1]
+    end
+    p = [4.0, 3.0]
+    for T in (Float64, Float32)
+        f = NonlinearFunction{true, SciMLBase.FullSpecialize}(f!)
+        prob = NonlinearProblem(f, zeros(T, 2), p)
+        sol = solve(prob, PromotedRootSolver())
+        @test sol.u ≈ [1.5, 1.0]
+        @test eltype(sol.u) === Float64
+        grad = adjoint_sensitivities(
+            sol, nothing; sensealg = SteadyStateAdjoint(autodiff = false, autojacvec = false),
+            dgdu = dgdu!
+        )
+        @test vec(grad) ≈ [2.0, -1.0] rtol = 1.0e-5
+    end
 end
 
 @testset "Out-of-place nonlinear Zygote pullback" begin

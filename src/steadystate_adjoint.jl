@@ -82,7 +82,12 @@ end
     J = diffcache.J
     if needs_jac
         if J isa DiffCache
-            J = get_tmp(J, y)
+            tmp = get_tmp(J, y)
+            if eltype(tmp) <: Number
+                J = tmp
+            else
+                J = get_tmp(J, u0)
+            end
         end
         if SciMLBase.has_jac(f)
             f.jac(J, y, p, nothing)
