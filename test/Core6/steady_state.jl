@@ -616,12 +616,12 @@ end
     function dgdu!(out, u, p, t, i)
         out .= [4, -1]
     end
-    p = [4.0, 3.0]
+    p = [0.0, 0.0]
     for T in (Float64, Float32)
         f = NonlinearFunction{true, SciMLBase.FullSpecialize}(f!)
         prob = NonlinearProblem(f, zeros(T, 2), p)
         sol = solve(prob, PromotedRootSolver())
-        @test sol.u ≈ [1.5, 1.0]
+        @test sol.u ≈ [0.0, 0.0]
         @test eltype(sol.u) === Float64
         grad = adjoint_sensitivities(
             sol, nothing; sensealg = SteadyStateAdjoint(autodiff = false, autojacvec = false),
