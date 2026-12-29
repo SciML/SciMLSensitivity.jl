@@ -35,6 +35,11 @@ run_tests(;
                 @time @safetestset "Concrete Solve Derivatives" include("Core9/concrete_solve_derivatives.jl")
             end
         end,
+        "Core14" => function ()
+            return @testset "Core 14" begin
+                @time @safetestset "Mooncake HVP" include("Core14/mooncake_hvp.jl")
+            end
+        end,
         "Core10" => function ()
             return @testset "Core 10" begin
                 @time @safetestset "Prob Kwargs" include("Core10/prob_kwargs.jl")
@@ -205,7 +210,7 @@ run_tests(;
     end,
     all = [
         "Core1", "Core2", "Core3", "Core4", "Core5", "Core6", "Core7", "Core8",
-        "Core9", "Core10", "Core11", "Core12", "Core13", "SDE1", "SDE2", "SDE3",
+        "Core9", "Core10", "Core11", "Core12", "Core13", "Core14", "SDE1", "SDE2", "SDE3",
     ],
-    umbrellas = Dict("Downstream" => ["Core1", "Core9", "Core10", "Core3", "Core11"]),
+    umbrellas = Dict("Downstream" => ["Core1", "Core9", "Core14", "Core10", "Core3", "Core11"]),
 )
