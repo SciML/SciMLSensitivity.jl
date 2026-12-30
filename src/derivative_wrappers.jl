@@ -1004,11 +1004,23 @@ end
     return eltype(p)
 end
 
-@inline function _rebuild_dual(::Type{ForwardDiff.Dual{Tag, V, N}}, x0::Number, xp) where {Tag, V, N}
+@inline function _rebuild_dual(::Type{ForwardDiff.Dual{Tag, V, N}}, x0::Number, xp::Tuple) where {Tag, V, N}
     return ForwardDiff.Dual{Tag}(x0, ForwardDiff.Partials(ntuple(k -> xp[k], Val(N))))
 end
-@inline function _rebuild_dual(::Type{ForwardDiff.Dual{Tag, V, N}}, x0::AbstractArray, xp) where {Tag, V, N}
+@inline function _rebuild_dual(::Type{ForwardDiff.Dual{Tag, V, N}}, x0::AbstractArray, xp::Tuple) where {Tag, V, N}
     return broadcast((v, ps...) -> ForwardDiff.Dual{Tag}(v, ForwardDiff.Partials(ps)), x0, xp...)
+end
+
+@inline _rebuild_dual(::Type{<:ForwardDiff.Dual}, x0, ::Nothing) = x0
+
+@inline function _enzyme_dual_components(x, ::Val{N}, preserve_plain) where {N}
+    if _has_dual(x)
+        return _dual_val(x), ntuple(k -> _dual_part(x, k), Val(N))
+    elseif preserve_plain
+        return x, nothing
+    end
+    x0 = _dual_val(x)
+    return x0, ntuple(_ -> zero(x0), Val(N))
 end
 
 # Promote real array parameters to `D` so sparse `mul!` with dual states stays
@@ -1067,12 +1079,11 @@ function _enzyme_mixed_dual_vecjacobian_oop!(
     N = ForwardDiff.npartials(D)
     f_oop = unwrapped_f(S.f)
     enzyme_mode = isautojacvec.mode
-    y0 = _dual_val(y)
-    yp = _has_dual(y) ? ntuple(k -> _dual_part(y, k), Val(N)) : ntuple(_ -> zero(y0), Val(N))
-    t0 = _dual_val(t)
-    tp = _has_dual(t) ? ntuple(k -> _dual_part(t, k), Val(N)) : ntuple(_ -> zero(t0), Val(N))
-    λ0 = _dual_val(λ)
-    λp = _has_dual(λ) ? ntuple(k -> _dual_part(λ, k), Val(N)) : ntuple(_ -> zero(λ0), Val(N))
+    dual_p = p isa AbstractArray{<:ForwardDiff.Dual}
+    # The dual-parameter path must preserve the RHS dispatch of plain inputs.
+    y0, yp = _enzyme_dual_components(y, Val(N), dual_p)
+    t0, tp = _enzyme_dual_components(t, Val(N), dual_p)
+    λ0, λp = _enzyme_dual_components(λ, Val(N), false)
     has_p = !(p === nothing || p isa SciMLBase.NullParameters)
     need_p = dgrad !== nothing && has_p
     _p_arg = need_p ? p : Enzyme.Const(p)
@@ -1094,7 +1105,7 @@ function _enzyme_mixed_dual_vecjacobian_oop!(
     dλ0 = _enzyme_vec(res0[2])
     # Enzyme returns a fieldwise gradient for dual parameters. The algebraic
     # VJP differentiates each output coefficient with respect to parameter values.
-    parameter_value = p isa AbstractArray{<:ForwardDiff.Dual} ? _dual_val : identity
+    parameter_value = dual_p ? _dual_val : identity
     dgrad0 = need_p ? parameter_value(res0[4]) : nothing
     resks = ntuple(Val(N)) do k
         if W === nothing

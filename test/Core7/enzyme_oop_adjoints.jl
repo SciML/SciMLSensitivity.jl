@@ -334,3 +334,26 @@ end
     # The parameter derivative of the terminal state is u0 * exp(p).
     @test only(Enzyme.gradient(mode, parameter_direction, z)) ≈ exp(z[2]) .* [1.0, z[1]] rtol = 1.0e-6
 end
+
+@testset "EnzymeVJP preserves RHS dispatch with dual parameters" begin
+    time_dispatch(u, p, t::Float64) = [t * u[1]]
+    time_dispatch(u, p, t::Real) = [2t * u[1]]
+    typed_time(u, p, t::Float64) = [t * u[1]]
+    typed_state(u::Vector{Float64}, p, t) = [t * u[1]]
+    constant_rhs(u, p, t) = [2.0]
+    loss_seed!(out, u, p, t, i) = fill!(out, 0)
+    solver = ROCK4()
+    alg = InterpolatingAdjoint(; autojacvec = EnzymeVJP())
+    p = [0.25]
+    q = [ForwardDiff.Dual{:dispatch}(only(p), 1.0)]
+    for (f, state_vjp) in ((time_dispatch, -0.5), (typed_time, -0.5), (typed_state, -0.5), (constant_rhs, 0.0))
+        @testset "$(nameof(f))" begin
+            sol = solve(ODEProblem(f, [2.0], (0.0, 1.0), p), solver)
+            adj = ODEAdjointProblem(sol, alg, solver, sol.t, loss_seed!)
+            out = zeros(eltype(q), 2)
+            adj.f(out, [1.0, 0.0], q, 0.5)
+            @test ForwardDiff.value.(out) == [state_vjp, 0.0]
+            @test map(x -> ForwardDiff.partials(x, 1), out) == [0.0, 0.0]
+        end
+    end
+end
