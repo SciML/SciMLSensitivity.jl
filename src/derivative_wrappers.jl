@@ -997,24 +997,36 @@ end
 @inline _dual_part(x, k::Int) = map(e -> ForwardDiff.partials(e, k), x)
 
 @inline _has_dual(x) = x isa ForwardDiff.Dual || (x isa AbstractArray && eltype(x) <: ForwardDiff.Dual)
-@inline function _dual_type(λ, y, t, du = nothing)
+@inline function _dual_type(λ, y, t, p)
     eltype(λ) <: ForwardDiff.Dual && return eltype(λ)
     eltype(y) <: ForwardDiff.Dual && return eltype(y)
     t isa ForwardDiff.Dual && return typeof(t)
-    du !== nothing && eltype(du) <: ForwardDiff.Dual && return eltype(du)
-    return eltype(λ)
+    return eltype(p)
 end
 
-@inline function _rebuild_dual(::Type{ForwardDiff.Dual{Tag, V, N}}, x0::Number, xp) where {Tag, V, N}
+@inline function _rebuild_dual(::Type{ForwardDiff.Dual{Tag, V, N}}, x0::Number, xp::Tuple) where {Tag, V, N}
     return ForwardDiff.Dual{Tag}(x0, ForwardDiff.Partials(ntuple(k -> xp[k], Val(N))))
 end
-@inline function _rebuild_dual(::Type{ForwardDiff.Dual{Tag, V, N}}, x0::AbstractArray, xp) where {Tag, V, N}
-    return map((v, ps...) -> ForwardDiff.Dual{Tag}(v, ForwardDiff.Partials(ps)), x0, xp...)
+@inline function _rebuild_dual(::Type{ForwardDiff.Dual{Tag, V, N}}, x0::AbstractArray, xp::Tuple) where {Tag, V, N}
+    return broadcast((v, ps...) -> ForwardDiff.Dual{Tag}(v, ForwardDiff.Partials(ps)), x0, xp...)
+end
+
+@inline _rebuild_dual(::Type{<:ForwardDiff.Dual}, x0, ::Nothing) = x0
+
+@inline function _enzyme_dual_components(x, ::Val{N}, preserve_plain) where {N}
+    if _has_dual(x)
+        return _dual_val(x), ntuple(k -> _dual_part(x, k), Val(N))
+    elseif preserve_plain
+        return x, nothing
+    end
+    x0 = _dual_val(x)
+    return x0, ntuple(_ -> zero(x0), Val(N))
 end
 
 # Promote real array parameters to `D` so sparse `mul!` with dual states stays
 # homogeneously typed; avoids an Enzyme.jl 0.13 reverse-rule error on mixed
 # `SparseMatrixCSC{Float64}` and `Vector{Dual}` products.
+@inline _promote_dual_p(::Type{D}, p::AbstractArray{<:ForwardDiff.Dual}) where {D <: ForwardDiff.Dual} = p
 @inline _promote_dual_p(::Type{D}, p::AbstractArray{<:Real}) where {D <: ForwardDiff.Dual} = map(D, p)
 @inline _promote_dual_p(::Type{D}, p) where {D <: ForwardDiff.Dual} = p
 function _enzyme_mixed_dual_dot_val(f, u0, up, p, t0, tp, λ0, λp, ::Type{D}) where {D}
@@ -1046,19 +1058,32 @@ function _enzyme_mixed_dual_dot_part(f, u0, up, p, t0, tp, λ0, λp, ::Type{D}, 
     return ForwardDiff.partials(_enzyme_dot(λ, f(u, pd, t, W)), k)
 end
 
+@inline function _check_enzyme_dual(::Type{ForwardDiff.Dual{Tag, V, N}}, ::Type{ForwardDiff.Dual{Other, W, M}}) where {Tag, V, N, Other, W, M}
+    (Tag === Other && N == M && !(W <: ForwardDiff.Dual)) ||
+        throw(ArgumentError(lazy"EnzymeVJP mixed partials require matching tags and widths and a single ForwardDiff layer."))
+    return nothing
+end
+@inline _check_enzyme_dual(::Type, ::Type) = nothing
+
+@inline function _use_enzyme_mixed_dual_oop(y, p, t, S)
+    return p isa AbstractArray{<:ForwardDiff.Dual} ? S isa ODEInterpolatingAdjointSensitivityFunction : _has_dual(y) || _has_dual(t)
+end
+
 function _enzyme_mixed_dual_vecjacobian_oop!(
         dλ, y, λ, p, t, S, isautojacvec::EnzymeVJP, dgrad, dy, W
     )
-    D = _dual_type(λ, y, t)
+    D = _dual_type(λ, y, t, p)
+    for T in (eltype(λ), eltype(y), typeof(t), typeof(p) <: AbstractArray ? eltype(p) : typeof(p))
+        _check_enzyme_dual(D, T)
+    end
     N = ForwardDiff.npartials(D)
     f_oop = unwrapped_f(S.f)
     enzyme_mode = isautojacvec.mode
-    y0 = _dual_val(y)
-    yp = _has_dual(y) ? ntuple(k -> _dual_part(y, k), Val(N)) : ntuple(_ -> zero(y0), Val(N))
-    t0 = _dual_val(t)
-    tp = _has_dual(t) ? ntuple(k -> _dual_part(t, k), Val(N)) : ntuple(_ -> zero(t0), Val(N))
-    λ0 = _dual_val(λ)
-    λp = _has_dual(λ) ? ntuple(k -> _dual_part(λ, k), Val(N)) : ntuple(_ -> zero(λ0), Val(N))
+    dual_p = p isa AbstractArray{<:ForwardDiff.Dual}
+    # The dual-parameter path must preserve the RHS dispatch of plain inputs.
+    y0, yp = _enzyme_dual_components(y, Val(N), dual_p)
+    t0, tp = _enzyme_dual_components(t, Val(N), dual_p)
+    λ0, λp = _enzyme_dual_components(λ, Val(N), false)
     has_p = !(p === nothing || p isa SciMLBase.NullParameters)
     need_p = dgrad !== nothing && has_p
     _p_arg = need_p ? p : Enzyme.Const(p)
@@ -1078,7 +1103,10 @@ function _enzyme_mixed_dual_vecjacobian_oop!(
         )
     end
     dλ0 = _enzyme_vec(res0[2])
-    dgrad0 = need_p ? res0[4] : nothing
+    # Enzyme returns a fieldwise gradient for dual parameters. The algebraic
+    # VJP differentiates each output coefficient with respect to parameter values.
+    parameter_value = dual_p ? _dual_val : identity
+    dgrad0 = need_p ? parameter_value(res0[4]) : nothing
     resks = ntuple(Val(N)) do k
         if W === nothing
             Enzyme.gradient(
@@ -1106,7 +1134,7 @@ function _enzyme_mixed_dual_vecjacobian_oop!(
     end
     if need_p
         if eltype(dgrad) <: ForwardDiff.Dual
-            _pack_dual_into!(dgrad, dgrad0, ntuple(k -> resks[k][4], Val(N)))
+            _pack_dual_into!(dgrad, dgrad0, ntuple(k -> parameter_value(resks[k][4]), Val(N)))
         else
             recursive_copyto!(dgrad, dgrad0)
         end
@@ -1115,7 +1143,7 @@ function _enzyme_mixed_dual_vecjacobian_oop!(
         out_ = W === nothing ? f_oop(y, p, t) : f_oop(y, p, t, W)
         recursive_copyto!(dy, _enzyme_vec(out_))
     end
-    return _pack_dual_new(D, dλ0, dλp)
+    return _pack_dual_new(_has_dual(p) ? promote_type(D, eltype(dλ0)) : D, dλ0, dλp)
 end
 
 function _pack_dual_into!(dest::AbstractArray{ForwardDiff.Dual{Tag, V, N}}, v0, vp) where {Tag, V, N}
@@ -1182,8 +1210,7 @@ function _vecjacobian(
         y, λ, p, t, S::TS, isautojacvec::EnzymeVJP, dgrad, dy,
         W
     ) where {TS <: SensitivityFunction}
-    if (_has_dual(y) || _has_dual(t)) &&
-            !(p isa AbstractArray && eltype(p) <: ForwardDiff.Dual)
+    if _use_enzyme_mixed_dual_oop(y, p, t, S)
         dλ_new = _enzyme_mixed_dual_vecjacobian_oop!(nothing, y, λ, p, t, S, isautojacvec, dgrad, dy, W)
         return dy, dλ_new, dgrad
     end
@@ -1258,8 +1285,7 @@ function _vecjacobian!(
     ) where {TS <: SensitivityFunction}
     du === nothing ||
         return _dae_vecjacobian!(dλ, y, λ, p, t, S, isautojacvec, dgrad, dy, W, du, ddu)
-    if !inplace_sensitivity(S) && (_has_dual(y) || _has_dual(t)) &&
-            !(p isa AbstractArray && eltype(p) <: ForwardDiff.Dual)
+    if !inplace_sensitivity(S) && _use_enzyme_mixed_dual_oop(y, p, t, S)
         _enzyme_mixed_dual_vecjacobian_oop!(dλ, y, λ, p, t, S, isautojacvec, dgrad, dy, W)
         return nothing
     end
