@@ -68,6 +68,7 @@ run_tests(;
                 @time @safetestset "Default DiffEq Alg" include("Core3/default_alg_diff.jl")
                 @time @safetestset "DAEProblem Adjoint Sensitivity" include("Core3/dae_adjoint.jl")
                 @time @safetestset "automatic sensealg choice" include("Core3/automatic_sensealg_choice.jl")
+                @time @safetestset "automatic VJP regressions" include("Core3/automatic_vjp_regressions.jl")
                 @time @safetestset "GaussAdjoint ZygoteVJP In-Place" include("Core3/gauss_zygote_inplace.jl")
                 @time @safetestset "Adjoint Allocation Regression" include("Core3/allocation_regression.jl")
                 @time @safetestset "SensitivityFunction developer interface" include("Core3/sensitivity_interface.jl")
@@ -119,6 +120,7 @@ run_tests(;
                 @time @safetestset "Continuous and discrete costs" include("Core7/mixed_costs.jl")
                 @time @safetestset "Fully Out of Place adjoint sensitivity" include("Core7/adjoint_oop.jl")
                 @time @safetestset "Differentiate LazyBuffer with ReverseDiff" include("Core7/lazybuffer.jl")
+                @time @safetestset "Out of Place EnzymeVJP Adjoints" include("Core7/enzyme_oop_adjoints.jl")
                 # Core 7 was split off from Core 3 due to leaks in the testsets described here https://github.com/SciML/SciMLSensitivity.jl/pull/1024
             end
         end,
