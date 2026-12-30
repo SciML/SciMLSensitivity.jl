@@ -403,7 +403,14 @@ function _setup_reverse_callbacks(
     # (even numerical/false) while the callback path uses its own compatible
     # backend. The `supports_callback_vjp` trait marks which VJP backends have
     # a dedicated callback path; anything else falls back to ReverseDiffVJP.
-    cb_autojacvec = if supports_callback_vjp(sensealg.autojacvec)
+    cb_autojacvec = if sensealg.autojacvec isa EnzymeVJP
+        # Callback affect functions commonly branch between active state and
+        # constant globals, which requires runtime activity under Enzyme.
+        EnzymeVJP(
+            sensealg.autojacvec.chunksize,
+            Enzyme.set_runtime_activity(sensealg.autojacvec.mode)
+        )
+    elseif supports_callback_vjp(sensealg.autojacvec)
         sensealg.autojacvec
     else
         @warn "autojacvec=$(sensealg.autojacvec) is not compatible with callbacks, using ReverseDiffVJP() for callback VJPs"

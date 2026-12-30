@@ -413,6 +413,17 @@ function adjoint_sensitivities(
             setvjp(
                 sensealg, inplace_vjp(prob, state_values(prob), tunables, verbose, repack)
             )
+        elseif !(state_values(prob) isa GPUArraysCore.AbstractGPUArray)
+            oop_vjp = outofplace_vjp(
+                prob, state_values(prob), tunables, verbose, repack, p
+            )
+            if oop_vjp isa EnzymeVJP
+                setvjp(sensealg, oop_vjp)
+            elseif has_cb
+                setvjp(sensealg, ReverseDiffVJP())
+            else
+                setvjp(sensealg, ZygoteVJP())
+            end
         elseif has_cb
             setvjp(sensealg, ReverseDiffVJP())
         else

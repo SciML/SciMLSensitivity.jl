@@ -232,3 +232,49 @@ end
         @test vjp_warning_counts(log) == (; tried = 0, fallback = 0)
     end
 end
+
+using NonlinearSolve: NonlinearProblem
+using SteadyStateDiffEq: SteadyStateProblem
+using Functors: @functor
+
+struct _OopAutoEnzymeFunctor{W <: AbstractMatrix, B <: AbstractVector}
+    weights::W
+    bias::B
+end
+@functor _OopAutoEnzymeFunctor
+
+@testset "CPU out-of-place EnzymeVJP selected before ZygoteVJP" begin
+    # Standard OOP ODE (> 100 params) where ZygoteVJP also works: Enzyme must win.
+    f_oop_simple(u, p, t) = -p .* u
+    u0_s = ones(105)
+    p_s = collect(range(0.1, 0.5; length = 105))
+    prob_s = ODEProblem(f_oop_simple, u0_s, (0.0, 1.0), p_s)
+    tun_s, rep_s, _ = SciMLStructures.canonicalize(SciMLStructures.Tunable(), p_s)
+    sa_s = SciMLSensitivity.automatic_sensealg_choice(prob_s, u0_s, tun_s, true, rep_s, p_s)
+    @test sa_s isa GaussAdjoint
+    @test sa_s.autojacvec isa EnzymeVJP
+
+    # OOP NonlinearProblem and SteadyStateProblem
+    f_nl(u, p) = p .- u
+    f_ss(u, p, t) = p .- u
+    u0_nl = zeros(10)
+    p_nl = collect(range(0.5, 1.5; length = 10))
+    tun_nl, rep_nl, _ = SciMLStructures.canonicalize(SciMLStructures.Tunable(), p_nl)
+    nlprob = NonlinearProblem(f_nl, u0_nl, p_nl)
+    sa_nl = SciMLSensitivity.automatic_sensealg_choice(nlprob, u0_nl, tun_nl, true, rep_nl, p_nl)
+    @test sa_nl isa SteadyStateAdjoint
+    @test sa_nl.autojacvec isa EnzymeVJP
+
+    ssprob = SteadyStateProblem(f_ss, u0_nl, p_nl)
+    sa_ss = SciMLSensitivity.automatic_sensealg_choice(ssprob, u0_nl, tun_nl, true, rep_nl, p_nl)
+    @test sa_ss isa SteadyStateAdjoint
+    @test sa_ss.autojacvec isa EnzymeVJP
+
+    # OOP functor-parameter ODE
+    f_fun(u, p, t) = p.weights * u .+ p.bias
+    pf = _OopAutoEnzymeFunctor([-0.4 0.2; 0.1 -0.3], [0.1, -0.2])
+    prob_f = ODEProblem(f_fun, [1.0, -0.5], (0.0, 0.5), pf)
+    sa_f = SciMLSensitivity.automatic_sensealg_choice(prob_f, prob_f.u0, pf, true, nothing, pf)
+    @test sa_f isa GaussAdjoint
+    @test sa_f.autojacvec isa EnzymeVJP
+end

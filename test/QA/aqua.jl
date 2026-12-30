@@ -1,4 +1,4 @@
-using SciMLTesting, SciMLSensitivity, SciMLBase, Test
+using SciMLTesting, SciMLSensitivity, SciMLBase, ChainRulesCore, Test
 
 run_qa(
     SciMLSensitivity;
@@ -8,6 +8,8 @@ run_qa(
             treat_as_own = [
                 SciMLBase._concrete_solve_adjoint,
                 SciMLBase._concrete_solve_forward,
+                # Temporary bridge for `EnzymeRules.inactive(::typeof(ChainRulesCore.ignore_derivatives), ...)`
+                typeof(ChainRulesCore.ignore_derivatives),
             ],
         ),
     ),

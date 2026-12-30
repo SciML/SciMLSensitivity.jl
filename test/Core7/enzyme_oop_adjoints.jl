@@ -1,6 +1,7 @@
 using SciMLSensitivity, OrdinaryDiffEq, NonlinearSolve, SteadyStateDiffEq
 using OrdinaryDiffEqSDIRK: ImplicitEuler
 using OrdinaryDiffEqBDF: DFBDF
+using OrdinaryDiffEqRosenbrock: Rodas3
 using Enzyme, Zygote, ForwardDiff, LinearSolve, SparseArrays, RecursiveArrayTools
 using Functors: @functor
 using Test
@@ -160,6 +161,36 @@ end
             end[1]
             @test g ≈ exact rtol = 1.0e-2 atol = 1.0e-3
         end
+
+        # Static EnzymeVJP on OOP Rodas3 (exercises _enzyme_mixed_dual_vecjacobian_oop!)
+        dudt_rodas(u, p, t) = u .* p
+        p_rodas = [0.6, 0.4, 0.2]
+        prob_rodas = ODEProblem(dudt_rodas, [3.0, 2.0, 1.0], (0.0, 1.0), p_rodas)
+        ref_rodas = ForwardDiff.gradient(p_rodas) do p_
+            sum(
+                abs2,
+                Array(
+                    solve(
+                        prob_rodas, Rodas3();
+                        p = p_, dt = 0.01, saveat = 0.1, abstol = 1.0e-5, reltol = 1.0e-5
+                    )
+                )
+            )
+        end
+        g_rodas = Zygote.gradient(p_rodas) do p_
+            sum(
+                abs2,
+                Array(
+                    solve(
+                        prob_rodas, Rodas3();
+                        p = p_, dt = 0.01, saveat = 0.1,
+                        sensealg = InterpolatingAdjoint(autojacvec = EnzymeVJP()),
+                        abstol = 1.0e-5, reltol = 1.0e-5
+                    )
+                )
+            )
+        end[1]
+        @test g_rodas ≈ ref_rodas rtol = 1.0e-4
 
         # Index-0 OOP DAEProblem vs ODE Vern9 reference
         function lotka_dae(du, u, p, t)
