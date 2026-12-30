@@ -20,3 +20,11 @@ EnzymeRules.inactive_type(::Type{<:VJPChoice}) = true
 # Enzyme), where the outer forward pass would otherwise type-analyze the
 # Union-typed probing code and fail with an IllegalTypeAnalysisException.
 EnzymeRules.inactive(::typeof(automatic_sensealg_choice), args...) = nothing
+EnzymeRules.inactive(::typeof(outofplace_vjp), args...) = nothing
+
+# `EnzymeCoreChainRulesCoreExt` marks `EnzymeCore.ignore_derivatives` non-differentiable
+# for ChainRules, but not the reverse direction (`ChainRulesCore.ignore_derivatives` for
+# Enzyme). Bridge it here until upstream EnzymeCore defines this rule.
+if !hasmethod(EnzymeRules.inactive, Tuple{typeof(ChainRulesCore.ignore_derivatives), Any})
+    EnzymeRules.inactive(::typeof(ChainRulesCore.ignore_derivatives), args...) = nothing
+end

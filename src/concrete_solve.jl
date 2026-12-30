@@ -209,12 +209,193 @@ function inplace_vjp(prob::SciMLBase.AbstractDAEProblem, u0, p, verbose, repack)
     return vjp
 end
 
+_enzyme_nl_vecjac_dot(f, u, p, λ) = _enzyme_dot(λ, f(u, p))
+_enzyme_nl_vecpjac_dot(f, repack, u, tunables, λ) = _enzyme_dot(λ, f(u, repack(tunables)))
+
+function _oop_probe_lambda(y)
+    if y isa Number
+        return one(y)
+    elseif y isa Array
+        # Match the `SubArray` cotangent view passed into `_vecjacobian!` so static
+        # activity analysis sees the same concrete signature used at runtime.
+        v = fill(one(eltype(y)), length(y))
+        return view(v, 1:length(v))
+    elseif y isa AbstractArray
+        return try
+            map(one, y)
+        catch
+            zero(y)
+        end
+    else
+        return zero(y)
+    end
+end
+
+function _oop_probe_time(prob)
+    t0, t1 = prob.tspan
+    return (isfinite(t0) && isfinite(t1) && t0 != t1) ? oftype(t0, (t0 + t1) / 2) : t0
+end
+
+function outofplace_vjp(
+        prob, u0, tunables, verbose, repack, original_p = tunables;
+        warn_on_fail = nothing
+    )
+    u0 isa GPUArraysCore.AbstractGPUArray && return false
+    has_p = !(original_p === nothing || original_p isa SciMLBase.NullParameters)
+    is_functor_p = has_p && isfunctor(original_p) && !(original_p isa AbstractArray) &&
+        !isscimlstructure(original_p)
+    prob isa ConcreteNonlinearProblem && isempty(u0) && return false
+    runtime_mode = Enzyme.set_runtime_activity(Enzyme.Reverse)
+    vjp_warn = warn_on_fail === nothing ?
+        (_get_sensitivity_vjp_verbose(verbose) && have_not_warned_vjp[]) : warn_on_fail
+    for mode in (Enzyme.Reverse, runtime_mode)
+        try
+            if prob isa ConcreteNonlinearProblem
+                if !(prob isa SciMLBase.SteadyStateProblem)
+                    f_raw = hasproperty(prob.f.f, :orig) ? prob.f.f.orig : unwrapped_f(prob.f)
+                    λ = _oop_probe_lambda(f_raw(u0, original_p))
+                    Enzyme.gradient(
+                        mode, _enzyme_nl_vecjac_dot, Enzyme.Const(f_raw),
+                        copy(u0), Enzyme.Const(original_p), Enzyme.Const(λ)
+                    )
+                    if has_p
+                        if is_functor_p
+                            Enzyme.gradient(
+                                mode, _enzyme_nl_vecjac_dot, Enzyme.Const(f_raw),
+                                Enzyme.Const(copy(u0)), original_p, Enzyme.Const(λ)
+                            )
+                        else
+                            Enzyme.gradient(
+                                mode, _enzyme_nl_vecpjac_dot, Enzyme.Const(f_raw),
+                                Enzyme.Const(repack), Enzyme.Const(copy(u0)),
+                                copy(tunables), Enzyme.Const(λ)
+                            )
+                        end
+                    end
+                else
+                    f_raw = unwrapped_f(prob.f)
+                    λ = _oop_probe_lambda(f_raw(u0, original_p, nothing))
+                    Enzyme.gradient(
+                        mode, _enzyme_vecjac_dot, Enzyme.Const(f_raw),
+                        copy(u0), Enzyme.Const(original_p), Enzyme.Const(nothing),
+                        Enzyme.Const(λ)
+                    )
+                    if has_p
+                        if is_functor_p
+                            Enzyme.gradient(
+                                mode, _enzyme_vecjac_dot, Enzyme.Const(f_raw),
+                                Enzyme.Const(copy(u0)), original_p, Enzyme.Const(nothing),
+                                Enzyme.Const(λ)
+                            )
+                        else
+                            Enzyme.gradient(
+                                mode, _enzyme_vecpjac_dot, Enzyme.Const(f_raw),
+                                Enzyme.Const(repack), Enzyme.Const(copy(u0)),
+                                copy(tunables), Enzyme.Const(nothing), Enzyme.Const(λ)
+                            )
+                        end
+                    end
+                end
+            elseif prob isa SciMLBase.AbstractDAEProblem
+                f_raw = dae_unwrapped_f(prob.f)
+                t_p = _oop_probe_time(prob)
+                du0 = prob.du0
+                λ = _oop_probe_lambda(f_raw(du0, u0, original_p, t_p))
+                Enzyme.gradient(
+                    mode, _enzyme_dae_vecjac_dot, Enzyme.Const(f_raw),
+                    copy(du0), copy(u0), Enzyme.Const(original_p),
+                    Enzyme.Const(t_p), Enzyme.Const(λ)
+                )
+                if has_p
+                    if is_functor_p
+                        Enzyme.gradient(
+                            mode, _enzyme_dae_vecjac_dot, Enzyme.Const(f_raw),
+                            Enzyme.Const(copy(du0)), Enzyme.Const(copy(u0)),
+                            original_p, Enzyme.Const(t_p), Enzyme.Const(λ)
+                        )
+                    else
+                        Enzyme.gradient(
+                            mode, _enzyme_dae_vecpjac_dot, Enzyme.Const(f_raw),
+                            Enzyme.Const(repack), Enzyme.Const(copy(du0)),
+                            Enzyme.Const(copy(u0)), copy(tunables),
+                            Enzyme.Const(t_p), Enzyme.Const(λ)
+                        )
+                    end
+                end
+            else
+                f_raw = unwrapped_f(prob.f)
+                t_p = _oop_probe_time(prob)
+                λ = _oop_probe_lambda(f_raw(u0, original_p, t_p))
+                Enzyme.gradient(
+                    mode, _enzyme_vecjac_dot, Enzyme.Const(f_raw),
+                    copy(u0), Enzyme.Const(original_p), Enzyme.Const(t_p),
+                    Enzyme.Const(λ)
+                )
+                if has_p
+                    if original_p isa AbstractArray
+                        Enzyme.gradient(
+                            mode, _enzyme_vecjac_dot, Enzyme.Const(f_raw),
+                            copy(u0), copy(original_p), Enzyme.Const(t_p),
+                            Enzyme.Const(λ)
+                        )
+                    elseif is_functor_p
+                        Enzyme.gradient(
+                            mode, _enzyme_vecjac_dot, Enzyme.Const(f_raw),
+                            Enzyme.Const(copy(u0)), original_p, Enzyme.Const(t_p),
+                            Enzyme.Const(λ)
+                        )
+                    else
+                        Enzyme.gradient(
+                            mode, _enzyme_vecpjac_dot, Enzyme.Const(f_raw),
+                            Enzyme.Const(repack), Enzyme.Const(copy(u0)),
+                            copy(tunables), Enzyme.Const(t_p), Enzyme.Const(λ)
+                        )
+                    end
+                end
+                if prob isa SciMLBase.AbstractSDEProblem && prob.g !== nothing
+                    g_raw = unwrapped_f(prob.g)
+                    λ_g = _oop_probe_lambda(g_raw(u0, original_p, t_p))
+                    Enzyme.gradient(
+                        mode, _enzyme_vecjac_dot, Enzyme.Const(g_raw),
+                        copy(u0), Enzyme.Const(original_p), Enzyme.Const(t_p),
+                        Enzyme.Const(λ_g)
+                    )
+                    if has_p
+                        if is_functor_p
+                            Enzyme.gradient(
+                                mode, _enzyme_vecjac_dot, Enzyme.Const(g_raw),
+                                Enzyme.Const(copy(u0)), original_p, Enzyme.Const(t_p),
+                                Enzyme.Const(λ_g)
+                            )
+                        else
+                            Enzyme.gradient(
+                                mode, _enzyme_vecpjac_dot, Enzyme.Const(g_raw),
+                                Enzyme.Const(repack), Enzyme.Const(copy(u0)),
+                                copy(tunables), Enzyme.Const(t_p), Enzyme.Const(λ_g)
+                            )
+                        end
+                    end
+                end
+            end
+            return EnzymeVJP(; mode)
+        catch e
+            if vjp_warn && mode === runtime_mode
+                @warn "Potential performance improvement omitted. EnzymeVJP tried and failed in the automated AD choice algorithm. To show the stack trace, set SciMLSensitivity.STACKTRACE_WITH_VJPWARN[] = true. For OrdinaryDiffEq, silence this warning with `verbose = DEVerbosity(SciMLLogging.None())`.\n"
+                STACKTRACE_WITH_VJPWARN[] && showerror(stderr, e)
+                println()
+                have_not_warned_vjp[] = false
+            end
+        end
+    end
+    return false
+end
+
 function automatic_sensealg_choice(
         prob::Union{
             SciMLBase.AbstractODEProblem,
             SciMLBase.AbstractSDEProblem,
         },
-        u0, p, verbose, repack, original_p = p; allow_oop_enzyme = true
+        u0, p, verbose, repack, original_p = p
     )
     # Get verbosity for sensitivity VJP choice warnings
     _verbose = _get_sensitivity_vjp_verbose(verbose)
@@ -240,6 +421,10 @@ function automatic_sensealg_choice(
     # For functor params, always choose GaussAdjoint with ZygoteVJP.
     # ZygoteVJP is the only VJP that natively supports structured parameter types.
     if isfunctor(p) && !(p isa AbstractArray) && !isscimlstructure(p)
+        if !DiffEqBase.isinplace(prob) && !(u0 isa GPUArraysCore.AbstractGPUArray)
+            fvjp = outofplace_vjp(prob, u0, tunables, verbose, repack, original_p)
+            fvjp isa EnzymeVJP && return GaussAdjoint(autojacvec = fvjp)
+        end
         return GaussAdjoint(autojacvec = ZygoteVJP())
     end
 
@@ -257,66 +442,42 @@ function automatic_sensealg_choice(
             length(u0) + length(tunables) <= 100
         ForwardDiffSensitivity()
     elseif u0 isa GPUArraysCore.AbstractGPUArray || !DiffEqBase.isinplace(prob)
-        # only Zygote is GPU compatible and fast
-        # so if out-of-place, try Zygote
+        # On GPU stay with Zygote; on CPU out-of-place try EnzymeVJP before Zygote.
         vjp_warn = _verbose && have_not_warned_vjp[]
+        vjp = !(u0 isa GPUArraysCore.AbstractGPUArray) ?
+            outofplace_vjp(
+                prob, u0, tunables, verbose, repack, original_p;
+                warn_on_fail = vjp_warn
+            ) : false
 
-        vjp = try
-            p = prob.p
-            y = prob.u0
-            f = prob.f
-            t = prob.tspan[1]
-            λ = zero(prob.u0)
+        if vjp == false
+            vjp = try
+                p = prob.p
+                y = prob.u0
+                f = prob.f
+                t = prob.tspan[1]
+                λ = zero(prob.u0)
 
-            if p === nothing || p isa SciMLBase.NullParameters
-                _dy, back = Zygote.pullback(y) do u
-                    vec(f(u, p, t))
-                end
-                tmp1 = back(λ)
-            else
-                _dy, back = Zygote.pullback(y, p) do u, p
-                    vec(f(u, p, t))
-                end
-                tmp1, tmp2 = back(λ)
-            end
-            ZygoteVJP()
-        catch e
-            if vjp_warn
-                @warn "Potential performance improvement omitted. ZygoteVJP tried and failed in the automated AD choice algorithm. To show the stack trace, set SciMLSensitivity.STACKTRACE_WITH_VJPWARN[] = true. To turn off this printing, add `verbose = false` to the `solve` call.\n"
-                STACKTRACE_WITH_VJPWARN[] && showerror(stderr, e)
-                println()
-                have_not_warned_vjp[] = false
-            end
-            false
-        end
-
-        if vjp === false && allow_oop_enzyme && prob isa SciMLBase.AbstractODEProblem &&
-                !(u0 isa GPUArraysCore.AbstractGPUArray) &&
-                !(isfunctor(original_p) && !(original_p isa AbstractArray) && !isscimlstructure(original_p))
-            f, t0 = unwrapped_f(prob.f), prob.tspan[1]
-            runtime_mode = Enzyme.set_runtime_activity(Enzyme.Reverse)
-            for mode in (Enzyme.Reverse, runtime_mode)
-                try
-                    λ = zero(u0)
-                    Enzyme.gradient(
-                        mode, _enzyme_vecjac_dot, Enzyme.Const(f), copy(u0),
-                        Enzyme.Const(original_p), Enzyme.Const(t0), Enzyme.Const(λ)
-                    )
-                    if !(original_p === nothing || original_p isa SciMLBase.NullParameters)
-                        Enzyme.gradient(
-                            mode, _enzyme_vecpjac_dot, Enzyme.Const(f), Enzyme.Const(repack),
-                            Enzyme.Const(copy(u0)), copy(tunables), Enzyme.Const(t0), Enzyme.Const(λ)
-                        )
+                if p === nothing || p isa SciMLBase.NullParameters
+                    _dy, back = Zygote.pullback(y) do u
+                        vec(f(u, p, t))
                     end
-                    vjp = EnzymeVJP(; mode)
-                    break
-                catch e
-                    if vjp_warn && mode === runtime_mode
-                        @warn "Potential performance improvement omitted. EnzymeVJP tried and failed in the automated AD choice algorithm. To show the stack trace, set SciMLSensitivity.STACKTRACE_WITH_VJPWARN[] = true. For OrdinaryDiffEq, silence this warning with `verbose = DEVerbosity(SciMLLogging.None())`.\n"
-                        STACKTRACE_WITH_VJPWARN[] && showerror(stderr, e)
-                        println()
+                    tmp1 = back(λ)
+                else
+                    _dy, back = Zygote.pullback(y, p) do u, p
+                        vec(f(u, p, t))
                     end
+                    tmp1, tmp2 = back(λ)
                 end
+                ZygoteVJP()
+            catch e
+                if vjp_warn
+                    @warn "Potential performance improvement omitted. ZygoteVJP tried and failed in the automated AD choice algorithm. To show the stack trace, set SciMLSensitivity.STACKTRACE_WITH_VJPWARN[] = true. To turn off this printing, add `verbose = false` to the `solve` call.\n"
+                    STACKTRACE_WITH_VJPWARN[] && showerror(stderr, e)
+                    println()
+                    have_not_warned_vjp[] = false
+                end
+                false
             end
         end
 
@@ -437,10 +598,16 @@ function automatic_sensealg_choice(
 
     default_sensealg = if u0 isa GPUArraysCore.AbstractGPUArray ||
             !DiffEqBase.isinplace(prob)
-        SteadyStateAdjoint(
-            autodiff = false, autojacvec = ZygoteVJP(),
-            diff_tunables = _diff_tunables,
-        )
+        nvjp = !(u0 isa GPUArraysCore.AbstractGPUArray) ?
+            outofplace_vjp(prob, u0, tunables, verbose, repack, original_p) : false
+        if nvjp isa EnzymeVJP
+            SteadyStateAdjoint(autojacvec = nvjp, diff_tunables = _diff_tunables)
+        else
+            SteadyStateAdjoint(
+                autodiff = false, autojacvec = ZygoteVJP(),
+                diff_tunables = _diff_tunables,
+            )
+        end
     else
         vjp = inplace_vjp(prob, u0, tunables, verbose, repack)
         if _diff_tunables isa Val{false} && !supports_structured_vjp(vjp)
@@ -609,9 +776,7 @@ function SciMLBase._concrete_solve_adjoint(
         throw(SciMLStructuresCompatibilityError())
     end
 
-    default_sensealg = automatic_sensealg_choice(
-        prob, u0, tunables, verbose, repack, p; allow_oop_enzyme = !has_cb
-    )
+    default_sensealg = automatic_sensealg_choice(prob, u0, tunables, verbose, repack, p)
     if has_cb && default_sensealg isa AbstractAdjointSensitivityAlgorithm &&
             !(typeof(default_sensealg.autojacvec) <: Union{EnzymeVJP, ReverseDiffVJP, ReactantVJP})
         default_sensealg = setvjp(default_sensealg, ReverseDiffVJP())

@@ -617,7 +617,7 @@ end
 p_for_jacobian(S) = S.p
 
 function _enzyme_dae_vecpjac_dot(f, repack, du, y, tunables, t, λ)
-    return dot(vec(f(du, y, repack(tunables), t)), vec(λ))
+    return _enzyme_dot(λ, f(du, y, repack(tunables), t))
 end
 
 # Builds the parameter-vjp configuration for the Quadrature/Gauss integrands over

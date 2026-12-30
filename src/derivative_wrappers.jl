@@ -1052,7 +1052,9 @@ function _enzyme_mixed_dual_vecjacobian_oop!(
     D = _dual_type(λ, y, t)
     N = ForwardDiff.npartials(D)
     f_oop = unwrapped_f(S.f)
-    enzyme_mode = isautojacvec.mode
+    # `map` in `_rebuild_dual`/`_promote_dual_p` allocates via `Base._collect`,
+    # which triggers `EnzymeRuntimeActivityError` under static `Reverse`.
+    enzyme_mode = Enzyme.set_runtime_activity(isautojacvec.mode)
     y0 = _dual_val(y)
     yp = _has_dual(y) ? ntuple(k -> _dual_part(y, k), Val(N)) : ntuple(_ -> zero(y0), Val(N))
     t0 = _dual_val(t)
@@ -1263,7 +1265,8 @@ function _vecjacobian!(
         _enzyme_mixed_dual_vecjacobian_oop!(dλ, y, λ, p, t, S, isautojacvec, dgrad, dy, W)
         return nothing
     end
-    if eltype(λ) <: ForwardDiff.Dual &&
+    if !inplace_sensitivity(S) &&
+            eltype(λ) <: ForwardDiff.Dual &&
             !(eltype(y) <: ForwardDiff.Dual) &&
             !(p isa AbstractArray && eltype(p) <: ForwardDiff.Dual) &&
             !(t isa ForwardDiff.Dual)
@@ -1697,7 +1700,8 @@ function _dae_vecjacobian!(
         dλ, y, λ, p, t, S::TS, isautojacvec::EnzymeVJP, dgrad, dy,
         W, du, ddu
     ) where {TS <: SensitivityFunction}
-    if eltype(λ) <: ForwardDiff.Dual &&
+    if !inplace_sensitivity(S) &&
+            eltype(λ) <: ForwardDiff.Dual &&
             !(eltype(y) <: ForwardDiff.Dual) &&
             !(p isa AbstractArray && eltype(p) <: ForwardDiff.Dual) &&
             !(eltype(du) <: ForwardDiff.Dual) &&
