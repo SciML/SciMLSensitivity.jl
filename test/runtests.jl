@@ -68,6 +68,7 @@ run_tests(;
                 @time @safetestset "Default DiffEq Alg" include("Core3/default_alg_diff.jl")
                 @time @safetestset "DAEProblem Adjoint Sensitivity" include("Core3/dae_adjoint.jl")
                 @time @safetestset "automatic sensealg choice" include("Core3/automatic_sensealg_choice.jl")
+                @time @safetestset "automatic VJP regressions" include("Core3/automatic_vjp_regressions.jl")
                 @time @safetestset "GaussAdjoint ZygoteVJP In-Place" include("Core3/gauss_zygote_inplace.jl")
                 @time @safetestset "Adjoint Allocation Regression" include("Core3/allocation_regression.jl")
                 @time @safetestset "SensitivityFunction developer interface" include("Core3/sensitivity_interface.jl")
