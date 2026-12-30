@@ -1173,13 +1173,20 @@ function (f::ReverseLossCallback)(integrator)
             dy = sol(ti, Val{1})
             residual = dae_unwrapped_f(f.f)
             isinplace = DiffEqBase.isinplace(sol.prob)
-            dhda = dae_u_jacobian(residual, isinplace, dy, y, p, ti, algevar_idxs)[algeeq_idxs, :]
-            Δλa = -(dhda' \ gᵤ[algevar_idxs])
-            λa = zero(gᵤ)
-            λa[algeeq_idxs] .= Δλa
-            dλ = similar(λa)
-            vecjacobian!(dλ, y, λa, p, ti, sensefun; du = dy)
-            Δλd .+= @view(dλ[diffvar_idxs])
+            if sensealg.autojacvec === false
+                # This vjp forms the whole Jacobian, so take both blocks from one.
+                J_u = dae_u_jacobian(residual, isinplace, dy, y, p, ti)[algeeq_idxs, :]
+                Δλa = -(J_u[:, algevar_idxs]' \ gᵤ[algevar_idxs])
+                Δλd .+= J_u[:, diffvar_idxs]' * Δλa
+            else
+                dhda = dae_u_jacobian(residual, isinplace, dy, y, p, ti, algevar_idxs)[algeeq_idxs, :]
+                Δλa = -(dhda' \ gᵤ[algevar_idxs])
+                λa = zero(gᵤ)
+                λa[algeeq_idxs] .= Δλa
+                dλ = similar(λa)
+                vecjacobian!(dλ, y, λa, p, ti, sensefun; du = dy)
+                Δλd .+= @view(dλ[diffvar_idxs])
+            end
             push!(f.Δλas, (Δλa, ti))
         end
     elseif issemiexplicitdae || isdae

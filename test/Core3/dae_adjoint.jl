@@ -197,6 +197,37 @@ end
     end
 end
 
+@testset "Index-1: a residual that selects between the state and the parameters" begin
+    # In the plain mode of `EnzymeVJP` the parameters cannot be constants of a vjp of this residual.
+    @noinline pick(u, p) = p[1] > 0 ? u : p
+    function selecting(du, u, p, t)
+        q = pick(u, p)
+        return [p[1] - du[2], 2q[2] + p[2] - u[1]]
+    end
+    function selecting!(res, du, u, p, t)
+        q = pick(u, p)
+        res[1] = p[1] - du[2]
+        res[2] = 2q[2] + p[2] - u[1]
+        return nothing
+    end
+    first_dg(out, u, p, t, i) = (out .= 0; out[1] = 1)
+    for f in (DAEFunction{true}(selecting!), DAEFunction{false}(selecting))
+        prob = DAEProblem(
+            f, [1.2, 0.6], [2.2, 1.0], (0.0, 1.0), [0.6, 0.2]; differential_vars = [false, true]
+        )
+        sol = solve(prob, DFBDF(), abstol = 1.0e-10, reltol = 1.0e-10)
+        # `u[1] = 2(u₀[2] + p[1] * t) + p[2]`, summed over the two times
+        for autojacvec in (EnzymeVJP(), false)
+            du0, dp = adjoint_sensitivities(
+                sol, FBDF(); t = [0.35, 0.8], dgdu_discrete = first_dg,
+                sensealg = InterpolatingAdjoint(; autojacvec), abstol = 1.0e-10, reltol = 1.0e-10
+            )
+            @test du0 ≈ [0, 4] atol = 1.0e-6
+            @test vec(dp) ≈ [2.3, 2] atol = 1.0e-6
+        end
+    end
+end
+
 @testset "Index-0: implicit-form ODE vs ODE adjoint" begin
     function lotka_dae!(res, du, u, p, t)
         res[1] = p[1] * u[1] - p[2] * u[1] * u[2] - du[1]

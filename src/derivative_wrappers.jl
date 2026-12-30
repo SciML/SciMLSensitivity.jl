@@ -1706,11 +1706,15 @@ function _dae_vecjacobian!(
     end
     f = dae_unwrapped_f(S.f)
     enzyme_mode = isautojacvec.mode
+    # Without a parameter gradient `p` is `Const`, but an array only when the mode has runtime
+    # activity, for the reason given in the version for ODEs.
+    skip_p = (dgrad === nothing || isempty(dgrad)) &&
+        (Enzyme.runtime_activity(enzyme_mode) || !(p isa AbstractArray))
 
     if !inplace_sensitivity(S)
         # Out-of-place residual: form the vjps as the reverse-mode gradient of
         # `λ ⋅ F(du, u, p, t)` with respect to `(du, u, p)`.
-        _p = (dgrad === nothing || isempty(dgrad)) ? Enzyme.Const(p) : p
+        _p = skip_p ? Enzyme.Const(p) : p
         res = Enzyme.gradient(
             enzyme_mode, _enzyme_dae_vecjac_dot, Enzyme.Const(f), du, y, _p,
             Enzyme.Const(t), Enzyme.Const(λ)
@@ -1753,9 +1757,7 @@ function _dae_vecjacobian!(
     vec(ytmp) .= vec(y)
     vec(dutmp) .= vec(du)
 
-    _skip_p_grad = (dgrad === nothing || isempty(dgrad)) ||
-        tmp2 isa SciMLBase.NullParameters
-    dup = if !_skip_p_grad
+    dup = if !(skip_p || tmp2 isa SciMLBase.NullParameters)
         Enzyme.remake_zero!(tmp2)
         Enzyme.Duplicated(p, tmp2)
     else
