@@ -535,6 +535,9 @@ function _adjoint_sensitivities(
         save_everystep = false, save_start = false, saveat = eltype(state_values(sol, 1))[],
         tstops, abstol, reltol, kwargs...
     )
+    if sensealg isa BacksolveAdjoint && !SciMLBase.successful_retcode(adj_sol)
+        error(lazy"BacksolveAdjoint reverse integration failed with return code $(adj_sol.retcode).")
+    end
 
     if mtkp === nothing || mtkp isa SciMLBase.NullParameters
         tunables, repack = mtkp, identity

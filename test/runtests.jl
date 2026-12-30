@@ -130,6 +130,7 @@ run_tests(;
         end,
         "Core11" => function ()
             return @testset "Core 11" begin
+                @time @safetestset "Backsolve failure" include("Core11/backsolve_failure.jl")
                 @time @safetestset "Adjoint Sensitivity" include("Core11/adjoint.jl")
             end
         end,
