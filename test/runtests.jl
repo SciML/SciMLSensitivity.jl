@@ -119,6 +119,7 @@ run_tests(;
                 @time @safetestset "Continuous and discrete costs" include("Core7/mixed_costs.jl")
                 @time @safetestset "Fully Out of Place adjoint sensitivity" include("Core7/adjoint_oop.jl")
                 @time @safetestset "Differentiate LazyBuffer with ReverseDiff" include("Core7/lazybuffer.jl")
+                @time @safetestset "Out of Place EnzymeVJP Adjoints" include("Core7/enzyme_oop_adjoints.jl")
                 # Core 7 was split off from Core 3 due to leaks in the testsets described here https://github.com/SciML/SciMLSensitivity.jl/pull/1024
             end
         end,
