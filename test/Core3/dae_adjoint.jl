@@ -1,7 +1,8 @@
 using OrdinaryDiffEq, SciMLSensitivity, ForwardDiff, Zygote, SciMLBase, Test
 using OrdinaryDiffEqBDF: DFBDF, DImplicitEuler
 using OrdinaryDiffEqNonlinearSolve: BrownFullBasicInit
-using SparseArrays: SparseMatrixCSC, nonzeros, spdiagm
+using LinearSolve: GESVFactorization, UMFPACKFactorization
+using SparseArrays: SparseMatrixCSC, dropzeros!, nonzeros, spdiagm
 import SymbolicIndexingInterface as SII
 
 # Fully implicit DAEProblem adjoints via the augmented adjoint DAE
@@ -394,7 +395,8 @@ end
         sink_dae!, zeros(n), ones(n), (0.0, 1.0), p;
         differential_vars = [false; trues(n - 2); false]
     )
-    jac_prototype = spdiagm(-1 => ones(n - 1), 0 => ones(n), 1 => ones(n - 1))
+    # Not symmetric: the second row reads `u[1]`, the first one does not read `u[2]`.
+    jac_prototype = dropzeros!(spdiagm(-1 => ones(n - 1), 0 => ones(n), 1 => [0; ones(n - 2)]))
     prob = remake(dense_prob; f = DAEFunction(sink_dae!; jac_prototype))
     ts = 0.25:0.25:1.0
     tols = (; abstol = 1.0e-8, reltol = 1.0e-8)
@@ -403,6 +405,11 @@ end
     reference = ForwardDiff.gradient(G, p)
     sol = solve(prob, DFBDF(); kw...)
     autojacvec = ReverseDiffVJP()
+    gradient(sol, alg) = vec(
+        adjoint_sensitivities(
+            sol, alg; t = ts, dgdu_discrete = sumsq_dg, sensealg = GaussAdjoint(; autojacvec), tols...
+        )[2]
+    )
 
     # The adjoint keeps the residual form for a DAE solver and gets a mass matrix for an ODE solver.
     @testset "$(nameof(typeof(alg)))" for alg in (DFBDF(), FBDF())
@@ -417,10 +424,16 @@ end
             f isa DAEFunction ? f(res, zero(z), z, p, 0.5) : f(res, z, p, 0.5)
         end
         @test all(!iszero, pattern[findall(!iszero, J)])
-        dp = adjoint_sensitivities(
-            sol, alg; t = ts, dgdu_discrete = sumsq_dg, sensealg = GaussAdjoint(; autojacvec), tols...
-        )[2]
-        @test vec(dp) ≈ reference rtol = 1.0e-5
+        @test gradient(sol, alg) ≈ reference rtol = 1.0e-5
+    end
+
+    # A linear solver chosen for the adjoint may take dense matrices only, but not the one that the
+    # forward solve used.
+    @testset "$(nameof(alg)) with a chosen linear solver" for alg in (DFBDF, FBDF)
+        @test gradient(sol, alg(linsolve = GESVFactorization())) ≈ reference rtol = 1.0e-5
+        linsolve = UMFPACKFactorization()
+        sparse_sol = solve(prob, DFBDF(; linsolve); kw...)
+        @test gradient(sparse_sol, alg(; linsolve)) ≈ reference rtol = 1.0e-5
     end
 end
 

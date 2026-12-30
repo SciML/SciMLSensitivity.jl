@@ -367,6 +367,16 @@ end
     return adj_prob, cb, rcb
 end
 
+# Whether the reverse solve takes a sparse Jacobian: with the automatic choice of the linear
+# solver, or with the one that the forward solve used on its sparse Jacobian. Any other choice
+# may need a dense matrix.
+function takes_sparse_jacobian(alg, forward_alg)
+    alg === nothing && return true
+    hasproperty(alg, :linsolve) || return false
+    return alg.linsolve === nothing ||
+        hasproperty(forward_alg, :linsolve) && alg.linsolve isa typeof(forward_alg.linsolve)
+end
+
 function _dae_adjoint_problem(
         sol, sensealg, alg, t, dgdu_discrete, dgdp_discrete,
         dgdu_continuous, dgdp_continuous, g;
@@ -482,7 +492,8 @@ function _dae_adjoint_problem(
     # whose prototype covers both ∂F/∂u and ∂F/∂(du). The parameter rows of
     # `InterpolatingAdjoint` are dense in `λ`, so it keeps a dense Jacobian.
     jac_prototype = sol.prob.f.jac_prototype
-    adjoint_jac_prototype = if !withgrad && jac_prototype isa SparseArrays.AbstractSparseMatrixCSC
+    adjoint_jac_prototype = if !withgrad && jac_prototype isa SparseArrays.AbstractSparseMatrixCSC &&
+            takes_sparse_jacobian(alg, sol.alg)
         F_λ = copy(jac_prototype')
         F_w = SparseArrays.sparse(one(eltype(F_λ)) * I, numstates, numstates)
         [F_w F_λ; F_w F_λ]
