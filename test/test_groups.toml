@@ -55,6 +55,15 @@ versions = ["1", "1.12", "lts"]
 [Core13]
 versions = ["1", "1.12", "lts"]
 
+[Core14]
+versions = ["1", "1.12", "lts"]
+
+["Core14 32-bit"]
+group = "Core14"
+versions = ["1"]
+os = ["ubuntu-latest"]
+arch = "x86"
+
 [QA]
 versions = ["lts", "1"]
 
