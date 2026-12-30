@@ -212,3 +212,48 @@ du0 = ForwardDiff.gradient(u0 -> loss(u0, p), u0)
 @test dp1 ≈ dp rtol = 1.0e-12
 @test dp1 ≈ dp2 rtol = 1.0e-12
 @test dp1 ≈ dp3 rtol = 1.0e-12
+
+@testset "single dual solve for u0 and p" begin
+    partials_seen = Set{Int}()
+    record(x) = x isa ForwardDiff.Dual && push!(partials_seen, ForwardDiff.npartials(x))
+    function decay!(du, u, p, t)
+        record(u[1])
+        du[1] = p[1] * u[1]
+        du[2] = -p[2] * u[2]
+        return nothing
+    end
+    decay(u, p, t) = (record(u); p[1] * u)
+
+    u0 = [1.0, 2.0]
+    p = [0.3, 0.7, 1.0]
+    ts = 0.0:0.1:1.0
+    function loss(prob, u0, p)
+        return sum(
+            solve(
+                prob, Tsit5(); u0, p, saveat = 0.1, abstol = 1.0e-12, reltol = 1.0e-12,
+                sensealg = ForwardDiffSensitivity()
+            )
+        )
+    end
+
+    prob = ODEProblem(decay!, u0, (0.0, 1.0), p)
+    du0, dp = Zygote.gradient((u0, p) -> loss(prob, u0, p), u0, p)
+    @test du0 ≈ [sum(t -> exp(p[1] * t), ts), sum(t -> exp(-p[2] * t), ts)] rtol = 1.0e-9
+    @test dp ≈
+        [sum(t -> t * exp(p[1] * t), ts), sum(t -> -2 * t * exp(-p[2] * t), ts), 0] rtol = 1.0e-9
+    @test partials_seen == Set(5)
+
+    empty!(partials_seen)
+    scalar_prob = ODEProblem(decay, 2.0, (0.0, 1.0), [0.3])
+    du0, dp = Zygote.gradient((u0, p) -> loss(scalar_prob, u0, p), 2.0, [0.3])
+    @test du0 ≈ sum(t -> exp(0.3 * t), ts) rtol = 1.0e-9
+    @test dp ≈ [sum(t -> 2 * t * exp(0.3 * t), ts)] rtol = 1.0e-9
+    @test partials_seen == Set(2)
+
+    # more states than parameters: a `p`-only gradient must not carry `u0` partials
+    one_p = ODEProblem((du, u, p, t) -> (record(u[1]); du .= p[1] .* u), u0, (0.0, 1.0), [0.3])
+    empty!(partials_seen)
+    dp, = Zygote.gradient(p -> loss(one_p, u0, p), [0.3])
+    @test dp ≈ [sum(t -> 3 * t * exp(0.3 * t), ts)] rtol = 1.0e-9
+    @test partials_seen == Set(1)
+end

@@ -1,12 +1,11 @@
 using Test, Distributed
 using SciMLBase: EnsembleDistributed
 
-# These tests require AD differentiation through distributed ensemble solves
-# Mooncake doesn't have the necessary rules yet, and Zygote has compatibility
-# issues on Julia 1.12+, so we skip these tests on Julia 1.12+
-if VERSION >= v"1.12"
-    @info "Skipping Distributed tests on Julia 1.12+ due to AD compatibility issues"
-    @testset "Distributed Tests (skipped on Julia 1.12+)" begin
+# Zygote 0.7.23+ pullbacks fail to deserialize across pmap workers on Julia
+# 1.10 (UndefRefError); Julia 1.12+ has separate AD compatibility issues.
+if VERSION < v"1.11" || VERSION >= v"1.12"
+    @info "Skipping Distributed Zygote test on Julia 1.10 and 1.12+ due to AD compatibility issues"
+    @testset "Distributed Tests (skipped on Julia 1.10 and 1.12+)" begin
         @test_skip false
     end
 else
@@ -59,4 +58,4 @@ else
     l2 = loss(res.u, nothing)
     @test 10l2 < l1
 
-end  # VERSION < v"1.12" else block
+end  # v"1.11" <= VERSION < v"1.12" else block
