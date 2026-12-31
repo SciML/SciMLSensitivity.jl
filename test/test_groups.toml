@@ -64,6 +64,12 @@ versions = ["1"]
 os = ["ubuntu-latest"]
 arch = "x86"
 
+[Core15]
+versions = ["1", "1.12", "lts"]
+
+[Core16]
+versions = ["1", "1.12", "lts"]
+
 [QA]
 versions = ["lts", "1"]
 
@@ -71,9 +77,6 @@ versions = ["lts", "1"]
 versions = ["1", "1.12", "lts"]
 
 [SDE2]
-versions = ["1", "1.12", "lts"]
-
-[SDE3]
 versions = ["1", "1.12", "lts"]
 
 [Callbacks1]
