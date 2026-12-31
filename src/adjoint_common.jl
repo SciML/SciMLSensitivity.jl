@@ -592,8 +592,9 @@ function adjointdiffcache(
                 pJ .= false
                 J .= false
             else
-                pJ = similar(u0, numindvar * numindvar, numparams)
-                J = similar(u0, numindvar * numindvar, numindvar)
+                numnoiseentries = length(prob.noise_rate_prototype)
+                pJ = similar(u0, numnoiseentries, numparams)
+                J = similar(u0, numnoiseentries, numindvar)
                 pJ .= false
                 J .= false
             end

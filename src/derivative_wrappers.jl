@@ -1883,6 +1883,9 @@ function _jacNoise!(
     ) where {TS <: SensitivityFunction}
     (; sensealg, f) = S
     prob = getprob(S)
+    diagonal_noise = SciMLBase.is_diagonal_noise(prob)
+    n = length(y)
+    m = diagonal_noise ? n : size(prob.noise_rate_prototype, 2)
 
     if dgrad !== nothing
         (; pJ, pf, f_cache, paramjac_noise_config) = S.diffcache
@@ -1901,24 +1904,21 @@ function _jacNoise!(
             end
         end
 
-        if SciMLBase.is_diagonal_noise(prob)
+        if diagonal_noise
             pJt = transpose(λ) .* transpose(pJ)
             recursive_copyto!(dgrad, pJt)
         else
-            m = size(prob.noise_rate_prototype)[2]
             for i in 1:m
-                tmp = λ' * pJ[((i - 1) * m + 1):(i * m), :]
-                if dgrad !== nothing
-                    if tmp !== nothing
-                        !isempty(dgrad) && (dgrad[:, i] .= vec(tmp))
-                    end
+                tmp = λ' * pJ[((i - 1) * n + 1):(i * n), :]
+                if tmp !== nothing
+                    !isempty(dgrad) && (dgrad[:, i] .= vec(tmp))
                 end
             end
         end
     end
 
     if dλ !== nothing &&
-            (isnoisemixing(sensealg) || !SciMLBase.is_diagonal_noise(prob))
+            (isnoisemixing(sensealg) || !diagonal_noise)
         (; J, uf, f_cache, jac_noise_config) = S.diffcache
         if dy !== nothing
             if inplace_sensitivity(S)
@@ -1935,7 +1935,7 @@ function _jacNoise!(
                 if dy !== nothing
                     ForwardDiff.jacobian!(J, uf, dy, y)
                 else
-                    if SciMLBase.is_diagonal_noise(prob)
+                    if diagonal_noise
                         dy = similar(y)
                     else
                         dy = similar(prob.noise_rate_prototype)
@@ -1954,12 +1954,12 @@ function _jacNoise!(
             #  jacobian!(J, uf, y, nothing, sensealg, nothing)
         end
 
-        if SciMLBase.is_diagonal_noise(prob)
+        if diagonal_noise
             Jt = transpose(λ) .* transpose(J)
             recursive_copyto!(dλ, Jt)
         else
             for i in 1:m
-                tmp = λ' * J[((i - 1) * m + 1):(i * m), :]
+                tmp = λ' * J[((i - 1) * n + 1):(i * n), :]
                 dλ[:, i] .= vec(tmp)
             end
         end
