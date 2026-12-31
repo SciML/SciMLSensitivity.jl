@@ -9,23 +9,21 @@ solve(prob, args...; sensealg = SMS.InterpolatingAdjoint(), checkpoints = sol.t,
   year={2020}
 }</code></pre><h2 id="Reproducibility"><a class="docs-heading-anchor" href="#Reproducibility">Reproducibility</a><a id="Reproducibility-1"></a><a class="docs-heading-anchor-permalink" href="#Reproducibility" title="Permalink"></a></h2><details><summary>The documentation of this SciML package was built using these direct dependencies,</summary><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Status `~/_work/SciMLSensitivity.jl/SciMLSensitivity.jl/docs/Project.toml`
   [49dc2e85] Calculus v0.5.2
-  [b0b7db55] ComponentArrays v0.15.57
-  [82cc6244] DataInterpolations v10.1.9
+  [b0b7db55] ComponentArrays v0.15.58
+  [82cc6244] DataInterpolations v10.1.11
   [bcd4f6db] DelayDiffEq v6.5.2
   [8bb1440f] DelimitedFiles v1.9.1
-  [459566f4] DiffEqCallbacks v4.20.3
-  [77a26b50] DiffEqNoiseProcess v5.36.8
+  [459566f4] DiffEqCallbacks v4.20.5
+  [77a26b50] DiffEqNoiseProcess v5.36.9
   [0c46a032] DifferentialEquations v8.1.2
   [a0c0ee7d] DifferentiationInterface v0.7.22
   [e30172f5] Documenter v1.20.0
-  [7da242da] Enzyme v0.13.238
+  [7da242da] Enzyme v0.13.244
   [587475ba] Flux v0.16.17
   [f6369f11] ForwardDiff v1.5.1
-  [c8e1da08] IterTools v1.11.0
   [b2108857] Lux v1.33.0
   [d0bbae9a] LuxCUDA v0.3.7
-  [f1d291b0] MLUtils v0.4.17
-  [da2b9cff] Mooncake v0.5.81
+  [da2b9cff] Mooncake v0.5.83
   [7f7a1694] Optimization v5.9.3
   [36348300] OptimizationOptimJL v0.4.27
   [42dfb2eb] OptimizationOptimisers v0.3.29
@@ -33,18 +31,18 @@ solve(prob, args...; sensealg = SMS.InterpolatingAdjoint(), checkpoints = sol.t,
   [1dea7af3] OrdinaryDiffEq v7.8.4
   [d28bc4f8] OrdinaryDiffEqHighOrderRK v2.3.1
   [91a5bcdd] Plots v1.41.11
-  [1fd47b50] QuadGK v2.11.3
+  [1fd47b50] QuadGK v2.11.4
   [731186ca] RecursiveArrayTools v4.8.1
   [37e2e3b7] ReverseDiff v1.18.16
-  [0bca4576] SciMLBase v3.63.10
-  [1ed8b502] SciMLSensitivity v7.120.0 `~/_work/SciMLSensitivity.jl/SciMLSensitivity.jl`
+  [0bca4576] SciMLBase v3.65.0
+  [1ed8b502] SciMLSensitivity v7.120.4 `~/_work/SciMLSensitivity.jl/SciMLSensitivity.jl`
   [de6bee2f] SimpleChains v0.5.0
   [90137ffa] StaticArrays v1.9.27
   [10745b16] Statistics v1.11.5
   [789caeaf] StochasticDiffEq v7.2.1
   [9f7883ad] Tracker v0.2.39
-  [e88e6eb3] Zygote v0.7.25</code></pre></details><details><summary>and using this machine and Julia version.</summary><pre><code class="language-julia hljs">import InteractiveUtils</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Julia Version 1.13.5
-Commit f7631d18750 (2026-12-10 07:42 UTC)
+  [e88e6eb3] Zygote v0.7.25</code></pre></details><details><summary>and using this machine and Julia version.</summary><pre><code class="language-julia hljs">import InteractiveUtils</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Julia Version 1.13.6
+Commit e9123f2d814 (2026-12-28 16:20 UTC)
 Build Info:
   Official https://julialang.org release
 Platform Info:
@@ -58,7 +56,7 @@ Environment:
   JULIA_CPU_THREADS = 8
   JULIA_NUM_PRECOMPILE_TASKS = 8
   JULIA_PKG_SERVER = http://pkg-cache.pkg-cache.svc.cluster.local</code></pre></details><details><summary>A more complete overview of all dependencies and their versions is also provided.</summary><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Status `~/_work/SciMLSensitivity.jl/SciMLSensitivity.jl/docs/Manifest.toml`
-  [47edcb42] ADTypes v1.25.1
+  [47edcb42] ADTypes v1.25.2
   [14f7f29c] AMD v0.5.4
   [a4c015fc] ANSIColoredPrinters v0.0.1
   [621f4979] AbstractFFTs v1.5.0
@@ -72,9 +70,9 @@ Environment:
   [4fba245c] ArrayInterface v7.31.0
   [a9b6321e] Atomix v1.7.0
   [ab4f0b2a] BFloat16s v0.6.6
-  [b2a6c25c] BinaryHeaps v1.1.0
+  [b2a6c25c] BinaryHeaps v1.2.0
   [62783981] BitTwiddlingConvenienceFunctions v0.1.6
-  [70df07ce] BracketingNonlinearSolve v1.17.0
+  [70df07ce] BracketingNonlinearSolve v1.17.1
   [fa961155] CEnum v1.0.0
   [2a0fbf3d] CPUSummary v0.2.7
   [052768ef] CUDA v6.6.0
@@ -83,37 +81,37 @@ Environment:
   [1af6417a] CUDA_Runtime_Discovery v2.1.2
   [9e67e8f6] CUPTI v6.6.0
   [49dc2e85] Calculus v0.5.2
-  [082447d4] ChainRules v1.74.15
+  [082447d4] ChainRules v1.74.17
   [d360d2e6] ChainRulesCore v1.27.1
   [fb6a15b2] CloseOpenIntervals v0.1.13
   [da1fd8a2] CodeTracking v3.0.4
   [944b1d66] CodecZlib v0.7.9
   [35d6a980] ColorSchemes v3.32.0
-  [3da002f7] ColorTypes v0.12.5
+  [3da002f7] ColorTypes v0.12.6
   [c3611d14] ColorVectorSpace v0.11.3
-  [5ae59095] Colors v0.13.4
+  [5ae59095] Colors v0.13.5
   [38540f10] CommonSolve v0.2.15
   [bbf7d656] CommonSubexpressions v0.3.1
-  [f70d9fcc] CommonWorldInvalidations v1.2.4
+  [f70d9fcc] CommonWorldInvalidations v1.3.0
   [34da2185] Compat v4.18.1
   [9db33cc3] CompilerCaching v0.6.1
-  [b0b7db55] ComponentArrays v0.15.57
+  [b0b7db55] ComponentArrays v0.15.58
   [a33af91c] CompositionsBase v0.1.2
-  [2569d6c7] ConcreteStructs v0.2.11
+  [2569d6c7] ConcreteStructs v0.2.12
   [88cd18e8] ConsoleProgressMonitor v0.1.2
   [187b0558] ConstructionBase v1.6.1
   [d38c429a] Contour v0.6.3
   [adafc99b] CpuId v0.3.3
   [a8cc5b0e] Crayons v4.2.0
   [9a962f9c] DataAPI v1.16.0
-  [82cc6244] DataInterpolations v10.1.9
+  [82cc6244] DataInterpolations v10.1.11
   [864edb3b] DataStructures v0.19.7
   [e2d170a0] DataValueInterfaces v1.0.0
   [bcd4f6db] DelayDiffEq v6.5.2
   [8bb1440f] DelimitedFiles v1.9.1
-  [2b5f629d] DiffEqBase v7.23.4
-  [459566f4] DiffEqCallbacks v4.20.3
-  [77a26b50] DiffEqNoiseProcess v5.36.8
+  [2b5f629d] DiffEqBase v7.23.6
+  [459566f4] DiffEqCallbacks v4.20.5
+  [77a26b50] DiffEqNoiseProcess v5.36.9
   [163ba53b] DiffResults v1.1.0
   [b552c78f] DiffRules v1.18.1
   [0c46a032] DifferentialEquations v8.1.2
@@ -123,7 +121,7 @@ Environment:
 ⌅ [ffbed154] DocStringExtensions v0.9.5
   [e30172f5] Documenter v1.20.0
   [4e289a0a] EnumX v1.0.7
-  [7da242da] Enzyme v0.13.238
+  [7da242da] Enzyme v0.13.244
   [f151be2c] EnzymeCore v0.8.31
   [e2ba6199] ExprTools v0.1.11
   [21656369] ExpressionExplorer v1.1.6
@@ -132,21 +130,21 @@ Environment:
   [9aa1b823] FastClosures v0.3.2
   [a4df4552] FastPower v1.5.3
   [1a297f60] FillArrays v1.19.0
-  [64ca27bc] FindFirstFunctions v3.4.2
+  [64ca27bc] FindFirstFunctions v3.4.3
   [6a86dc24] FiniteDiff v2.33.1
   [53c48c17] FixedPointNumbers v0.9.4
   [587475ba] Flux v0.16.17
   [1fa38f19] Format v1.3.7
   [f6369f11] ForwardDiff v1.5.1
-  [f62d2435] FunctionProperties v1.2.1
+  [f62d2435] FunctionProperties v1.2.3
   [069b7b12] FunctionWrappers v1.1.3
-  [77dc65aa] FunctionWrappersWrappers v1.13.1
+  [77dc65aa] FunctionWrappersWrappers v1.13.2
   [d9f16b24] Functors v0.5.5
 ⌅ [0c68f7d7] GPUArrays v12.5.0
   [46192b85] GPUArraysCore v0.2.2
-  [61eb1bfa] GPUCompiler v2.33.1
-  [096a3bc2] GPUToolbox v3.11.0
-  [28b8d3ca] GR v0.73.30
+  [61eb1bfa] GPUCompiler v2.33.3
+  [096a3bc2] GPUToolbox v3.12.0
+  [28b8d3ca] GR v0.73.31
   [a0844989] Gamma v1.2.2
   [d7ba0133] Git v1.6.0
   [86223c79] Graphs v1.15.0
@@ -160,29 +158,28 @@ Environment:
   [8197267c] IntervalSets v0.7.15
   [3587e190] InverseFunctions v0.1.18
   [92d709cd] IrrationalConstants v0.2.7
-  [c8e1da08] IterTools v1.11.0
   [82899510] IteratorInterfaceExtensions v1.0.0
   [1019f520] JLFzf v0.1.11
   [692b3bcd] JLLWrappers v1.8.0
   [682c06a0] JSON v1.15.0
-  [3913dba9] JuliaIR v0.4.0
+  [3913dba9] JuliaIR v0.4.1
   [ccbc3e58] JumpProcesses v10.3.0
 ⌃ [63c18a36] KernelAbstractions v0.10.9
 ⌅ [4ee993da] KernelInterface v0.4.7
   [ba0b0d4f] Krylov v0.10.14
-  [2faa5264] LHLFactorization v2.6.0
-  [929cbde3] LLVM v10.14.1
+  [2faa5264] LHLFactorization v2.6.2
+  [929cbde3] LLVM v10.15.0
   [8b046642] LLVMLoopInfo v1.0.0
   [11f193de] LMDB v3.0.2
   [b964fa9f] LaTeXStrings v1.4.1
 ⌅ [23fbe1c1] Latexify v0.16.18
   [10f19ff3] LayoutPointers v0.1.17
   [0e77f7df] LazilyInitializedFields v1.3.0
-  [21706172] LazyJLLWrappers v1.2.7
+  [21706172] LazyJLLWrappers v1.2.8
   [1d6d02ad] LeftChildRightSiblingTrees v0.3.0
   [87fe0de2] LineSearch v0.1.26
   [d3d80556] LineSearches v7.8.2
-  [7ed4a6bd] LinearSolve v5.26.6
+  [7ed4a6bd] LinearSolve v5.26.16
   [2ab3a3ac] LogExpFunctions v1.0.6
   [e6f89c97] LoggingExtras v1.3.0
   [bdcacae8] LoopVectorization v0.12.178
@@ -196,11 +193,11 @@ Environment:
   [1914dd2f] MacroTools v0.5.17
   [d125e4d3] ManualMemory v0.1.8
   [d0879d2d] MarkdownAST v0.1.3
-  [bb5d69b7] MaybeInplace v0.1.9
+  [bb5d69b7] MaybeInplace v0.1.10
   [442fdcdd] Measures v0.3.3
   [e1d29d7a] Missings v1.2.1
   [dbe65cb8] MistyClosures v2.1.0
-  [da2b9cff] Mooncake v0.5.81
+  [da2b9cff] Mooncake v0.5.83
   [46d2c3a1] MuladdMacro v0.2.9
   [d41bc354] NLSolversBase v8.0.1
   [872c559c] NNlib v0.9.62
@@ -208,10 +205,10 @@ Environment:
   [5da4648a] NVTX v1.0.3
   [423072a2] NVVM v0.1.1
   [77ba4419] NaNMath v1.2.0
-  [8913a72c] NonlinearSolve v4.34.1
-  [be0214bd] NonlinearSolveBase v2.59.4
-  [5959db7a] NonlinearSolveFirstOrder v2.11.4
-  [9a2c21bd] NonlinearSolveQuasiNewton v1.17.2
+  [8913a72c] NonlinearSolve v4.34.2
+  [be0214bd] NonlinearSolveBase v2.60.0
+  [5959db7a] NonlinearSolveFirstOrder v2.11.5
+  [9a2c21bd] NonlinearSolveQuasiNewton v1.17.3
   [26075421] NonlinearSolveSpectralMethods v1.9.1
   [d8793406] ObjectFile v0.6.5
   [6fe1bfb0] OffsetArrays v1.18.0
@@ -219,21 +216,21 @@ Environment:
   [429524aa] Optim v2.3.2
   [3bd65402] Optimisers v0.4.14
   [7f7a1694] Optimization v5.9.3
-  [bca83a33] OptimizationBase v5.11.2
+  [bca83a33] OptimizationBase v5.11.6
   [36348300] OptimizationOptimJL v0.4.27
   [42dfb2eb] OptimizationOptimisers v0.3.29
   [500b13db] OptimizationPolyalgorithms v0.3.14
   [bac558e1] OrderedCollections v2.0.3
   [1dea7af3] OrdinaryDiffEq v7.8.4
-  [6ad6398a] OrdinaryDiffEqBDF v2.7.3
+  [6ad6398a] OrdinaryDiffEqBDF v2.8.3
   [bbf590c4] OrdinaryDiffEqCore v4.23.5
   [50262376] OrdinaryDiffEqDefault v2.6.4
-  [4302a76b] OrdinaryDiffEqDifferentiation v3.16.4
+  [4302a76b] OrdinaryDiffEqDifferentiation v3.16.5
   [d3585ca7] OrdinaryDiffEqFunctionMap v2.3.2
   [d28bc4f8] OrdinaryDiffEqHighOrderRK v2.3.1
   [127b3ac7] OrdinaryDiffEqNonlinearSolve v2.13.2
   [43230ef6] OrdinaryDiffEqRosenbrock v2.9.6
-  [b4bd8bb3] OrdinaryDiffEqRosenbrockTableaus v2.4.2
+  [b4bd8bb3] OrdinaryDiffEqRosenbrockTableaus v2.4.3
   [2d112036] OrdinaryDiffEqSDIRK v2.11.4
   [b1df2697] OrdinaryDiffEqTsit5 v2.2.1
   [79d7bb75] OrdinaryDiffEqVerner v2.5.4
@@ -242,19 +239,19 @@ Environment:
   [ccf2f8ad] PlotThemes v3.3.0
 ⌅ [995b91a9] PlotUtils v1.5.2
   [91a5bcdd] Plots v1.41.11
-  [e409e4f3] PoissonRandom v0.4.16
+  [e409e4f3] PoissonRandom v0.4.17
   [f517fe37] Polyester v0.7.19
   [1d0040c9] PolyesterWeave v0.2.2
   [85a6dd25] PositiveFactorizations v0.2.4
-  [d236fae5] PreallocationTools v1.7.4
+  [d236fae5] PreallocationTools v1.8.0
   [aea7be01] PrecompileTools v1.4.0
   [21216c6a] Preferences v1.6.1
   [08abe8d2] PrettyTables v3.5.1
   [33c8b6b6] ProgressLogging v0.1.6
   [92933f4c] ProgressMeter v1.13.0
   [43287f4e] PtrArrays v1.4.0
-  [0c0d3e7f] PureKLU v1.8.0
-  [1fd47b50] QuadGK v2.11.3
+  [0c0d3e7f] PureKLU v1.8.1
+  [1fd47b50] QuadGK v2.11.4
   [74087812] Random123 v1.7.1
   [e6cf234a] RandomNumbers v1.6.0
   [a3311ec8] ReactantCore v0.1.29
@@ -266,21 +263,21 @@ Environment:
   [2792f1a3] RegistryInstances v0.1.0
   [05181044] RelocatableFolders v1.0.1
   [ae029012] Requires v1.3.1
-  [ae5879a3] ResettableStacks v1.4.1
+  [ae5879a3] ResettableStacks v1.4.2
   [9fe22ead] RespecializeParams v1.3.1
   [37e2e3b7] ReverseDiff v1.18.16
   [79098fc4] Rmath v0.9.0
-  [f2b01f46] Roots v3.0.18
+  [f2b01f46] Roots v3.0.19
   [7e49a35a] RuntimeGeneratedFunctions v0.5.29
   [94e857df] SIMDTypes v0.1.0
   [476501e8] SLEEFPirates v0.6.46
-  [71d1d633] SPIRVIntrinsics v1.6.2
-  [0bca4576] SciMLBase v3.63.10
+  [71d1d633] SPIRVIntrinsics v1.7.0
+  [0bca4576] SciMLBase v3.65.0
   [19f34311] SciMLJacobianOperators v0.1.21
   [a6db7da4] SciMLLogging v2.1.2
-  [c0aeaf25] SciMLOperators v1.31.2
-  [431bcebd] SciMLPublic v1.3.1
-  [1ed8b502] SciMLSensitivity v7.120.0 `~/_work/SciMLSensitivity.jl/SciMLSensitivity.jl`
+  [c0aeaf25] SciMLOperators v1.32.2
+  [431bcebd] SciMLPublic v1.3.2
+  [1ed8b502] SciMLSensitivity v7.120.4 `~/_work/SciMLSensitivity.jl/SciMLSensitivity.jl`
   [53ae85a6] SciMLStructures v1.10.7
   [7e506255] ScopedValues v1.6.2
   [6c6a2e73] Scratch v1.3.0
@@ -288,11 +285,11 @@ Environment:
   [992d4aef] Showoff v1.1.1
   [de6bee2f] SimpleChains v0.5.0
   [67d14529] SimpleImageMetadata v0.1.0
-  [727e6d20] SimpleNonlinearSolve v2.15.3
+  [727e6d20] SimpleNonlinearSolve v2.15.4
   [699a6c99] SimpleTraits v0.9.6
   [ed01d8cd] Sobol v1.5.0
   [a2af1166] SortingAlgorithms v1.2.3
-  [a57abbd0] SparseColumnPivotedQR v2.2.1
+  [a57abbd0] SparseColumnPivotedQR v2.2.2
   [9f842d2f] SparseConnectivityTracer v1.2.5
   [dc90abb0] SparseInverseSubset v0.1.3
   [0a514795] SparseMatrixColorings v0.4.30
@@ -310,14 +307,14 @@ Environment:
   [19c5a474] StochasticDiffEqCore v2.2.8
   [0520c28c] StochasticDiffEqHighOrder v2.3.0
   [ebf54054] StochasticDiffEqIIF v2.1.2
-  [5080b986] StochasticDiffEqImplicit v2.4.0
+  [5080b986] StochasticDiffEqImplicit v2.4.1
   [aefaaa88] StochasticDiffEqLeaping v2.1.2
   [90dbc90e] StochasticDiffEqLevyArea v2.1.1
   [d15fe365] StochasticDiffEqLowOrder v2.1.0
   [8c95a807] StochasticDiffEqMilstein v2.2.0
   [db241ea8] StochasticDiffEqROCK v2.2.0
   [49714585] StochasticDiffEqRODE v2.2.3
-  [af2a2fcd] StochasticDiffEqWeak v2.3.1
+  [af2a2fcd] StochasticDiffEqWeak v2.3.2
   [7792a7ef] StrideArraysCore v0.5.9
   [892a3eda] StringManipulation v0.6.1
   [09ab397b] StructArrays v0.7.5
@@ -357,7 +354,7 @@ Environment:
   [62b44479] CUDNN_jll v9.29.0+0
   [83423d85] Cairo_jll v1.18.8+1
   [ee1fde0b] Dbus_jll v1.16.2+0
-  [7cc45869] Enzyme_jll v0.0.323+0
+  [7cc45869] Enzyme_jll v0.0.324+0
   [2702e6a9] EpollShim_jll v0.0.20230411+1
   [2e619515] Expat_jll v2.11.0+0
   [b22a6f82] FFMPEG_jll v9.1.0+0
@@ -365,7 +362,7 @@ Environment:
   [d7e528f0] FreeType2_jll v2.15.0+0
   [559328eb] FriBidi_jll v1.0.19+0
   [0656b61e] GLFW_jll v3.5.1+0
-  [d2c73de3] GR_jll v0.73.30+0
+  [d2c73de3] GR_jll v0.73.31+0
 ⌅ [b0724c58] GettextRuntime_jll v0.22.4+0
   [61579ee1] Ghostscript_jll v10.8.0+0
   [020c3dae] Git_LFS_jll v3.8.1+0
@@ -381,7 +378,7 @@ Environment:
   [88015f11] LERC_jll v4.3.1
   [f52de702] LLVMDowngrader_jll v0.13.0+0
   [dad2f222] LLVMExtra_jll v0.0.62+0
-  [a5c41ef1] LLVMGPU_jll v1.6.1+0
+  [a5c41ef1] LLVMGPU_jll v1.6.3+0
   [1d63c593] LLVMOpenMP_jll v23.1.1+0
   [6206cf0b] LMDB_jll v1.0.4+0
   [ad6e5548] LibTracyClient_jll v0.13.1+0
@@ -396,7 +393,7 @@ Environment:
   [ef6e0fe3] NVPTX_LLVM_Backend_jll v23.1.2+5
   [e98f9f5b] NVTX_jll v3.2.2+0
   [e7412a2a] Ogg_jll v1.3.6+0
-  [9bd350c2] OpenSSH_jll v10.6.2+0
+  [9bd350c2] OpenSSH_jll v10.7.1+0
   [efe28fd5] OpenSpecFun_jll v0.5.6+0
   [91d4177d] Opus_jll v1.6.1+0
   [36c8627f] Pango_jll v1.58.3+0
@@ -408,7 +405,7 @@ Environment:
   [e99dba38] Qt6Wayland_jll v6.10.2+1
   [f50d1b31] Rmath_jll v0.5.2+0
   [63e82ce6] SLEEF_jll v3.9.0+2
-  [4376b9bf] SPIRV_LLVM_Backend_jll v23.1.4+7
+  [4376b9bf] SPIRV_LLVM_Backend_jll v23.1.4+8
 ⌅ [6ac6d60f] SPIRV_Tools_jll v2025.4.0+0
   [a44049a8] Vulkan_Loader_jll v1.3.243+0
   [a2964d1f] Wayland_jll v1.24.0+0
@@ -467,7 +464,7 @@ Environment:
   [2a0f44e3] Base64 v1.11.0
   [ade2ca70] Dates v1.11.0
   [8ba89e20] Distributed v1.11.0
-  [f43a241f] Downloads v1.7.0
+  [f43a241f] Downloads v1.7.1
   [7b1f6079] FileWatching v1.11.0
   [9fa8497b] Future v1.11.0
   [b77e0a4c] InteractiveUtils v1.11.0
@@ -497,18 +494,18 @@ Environment:
   [cf7118a7] UUIDs v1.11.0
   [4ec0a83e] Unicode v1.11.0
   [e66e0078] CompilerSupportLibraries_jll v1.5.5+2
-  [deac9b47] LibCURL_jll v8.23.0+0
-  [e37daf67] LibGit2_jll v1.9.7+0
+  [deac9b47] LibCURL_jll v8.24.0+0
+  [e37daf67] LibGit2_jll v1.9.8+0
   [29816b5a] LibSSH2_jll v1.11.104+0
   [14a3606d] MozillaCACerts_jll v2026.12.3
   [4536629a] OpenBLAS_jll v0.3.30+1
   [05823500] OpenLibm_jll v0.8.7+0
-  [458c3c95] OpenSSL_jll v3.5.10+0
-  [efcefdf7] PCRE2_jll v10.49.1+0
+  [458c3c95] OpenSSL_jll v3.5.1001+0
+  [efcefdf7] PCRE2_jll v10.50.0
   [bea87d4a] SuiteSparse_jll v7.10.1+0
   [83775a58] Zlib_jll v1.4.0+0
   [3161d3a3] Zstd_jll v1.6.0+1
   [8e850b90] libblastrampoline_jll v5.15.0+0
-  [8e850ede] nghttp2_jll v1.70.0+0
+  [8e850ede] nghttp2_jll v1.72.0+0
   [3f19e933] p7zip_jll v17.8.5+0
-Info Packages marked with ⌃ and ⌅ have new versions available. Those with ⌃ may be upgradable, but those with ⌅ are restricted by compatibility constraints from upgrading. To see why use `status --outdated -m`</code></pre></details><p>You can also download the <a href="https://github.com/SciML/SciMLSensitivity.jl/tree/gh-pages/v7.120.0/assets/Manifest.toml">manifest</a> file and the <a href="https://github.com/SciML/SciMLSensitivity.jl/tree/gh-pages/v7.120.0/assets/Project.toml">project</a> file.</p></article><nav class="docs-footer"><a class="docs-footer-nextpage" href="getting_started/">Getting Started with SciMLSensitivity: Differentiating ODE Solutions »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Monday 28 December 2026 10:55">Monday 28 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+Info Packages marked with ⌃ and ⌅ have new versions available. Those with ⌃ may be upgradable, but those with ⌅ are restricted by compatibility constraints from upgrading. To see why use `status --outdated -m`</code></pre></details><p>You can also download the <a href="https://github.com/SciML/SciMLSensitivity.jl/tree/gh-pages/v7.120.4/assets/Manifest.toml">manifest</a> file and the <a href="https://github.com/SciML/SciMLSensitivity.jl/tree/gh-pages/v7.120.4/assets/Project.toml">project</a> file.</p></article><nav class="docs-footer"><a class="docs-footer-nextpage" href="getting_started/">Getting Started with SciMLSensitivity: Differentiating ODE Solutions »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Thursday 31 December 2026 20:36">Thursday 31 December 2026</span>. Using Julia version 1.13.6.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
