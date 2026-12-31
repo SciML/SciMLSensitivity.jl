@@ -100,6 +100,20 @@ function dae_u_jacobian(f, isinplace, dy, y, p, t)
     end
 end
 
+# Only the columns `idxs` of ∂F/∂u
+function dae_u_jacobian(f, isinplace, dy, y, p, t, idxs)
+    return ForwardDiff.jacobian(y[idxs]) do y_idxs
+        u = similar(y, eltype(y_idxs))
+        u .= y
+        u[idxs] .= y_idxs
+        isinplace || return vec(f(dy, u, p, t))
+        res = similar(u, promote_type(eltype(u), eltype(dy)), length(u))
+        res .= false
+        f(res, dy, u, p, t)
+        return res
+    end
+end
+
 function dae_p_jacobian(f, isinplace, dy, y, p, t, tunables, repack)
     return if isinplace
         ForwardDiff.jacobian(tunables) do _tunables
@@ -152,10 +166,10 @@ function dae_adjoint_structure(f, isinplace, dy, y, p, t, differential_vars)
 
     index2 = false
     if !isempty(algevar_idxs)
-        J_u = dae_u_jacobian(f, isinplace, dy, y, p, t)
-        dhda = J_u[algeeq_idxs, algevar_idxs]
+        dhda = dae_u_jacobian(f, isinplace, dy, y, p, t, algevar_idxs)[algeeq_idxs, :]
         if !issuccess(lu(dhda, check = false))
             all(iszero, dhda) || error(DAE_ADJOINT_HIGH_INDEX_MESSAGE)
+            J_u = dae_u_jacobian(f, isinplace, dy, y, p, t)
             Fdd = lu(J_du[diffeq_idxs, diffvar_idxs], check = false)
             issuccess(Fdd) || error(DAE_ADJOINT_HIGH_INDEX_MESSAGE)
             N = (Fdd \ J_u[diffeq_idxs, algevar_idxs])'
