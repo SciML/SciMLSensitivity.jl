@@ -1739,3 +1739,26 @@ end
         @test grad ≈ reference rtol = 1.0e-5
     end
 end
+
+@testset "Checkpointed Enzyme adjoint time derivative" begin
+    f!(du, u, p::Vector{Float64}, t) = (du .= u .* p; nothing)
+    p = [1.1, 1.2, 1.3]
+    u0 = [1.0, 2.0, 3.0]
+    times = 0.0:0.1:1.0
+    prob = ODEProblem(f!, u0, (0.0, 1.0), p)
+    sol = solve(prob, Rodas4(); saveat = times, abstol = 1.0e-5, reltol = 1.0e-5)
+    sensealg = InterpolatingAdjoint(; checkpointing = true, autojacvec = EnzymeVJP())
+    dgdu!(out, u, p, t, i) = (out .= 2 .* u; nothing)
+    adj = ODEAdjointProblem(
+        sol, sensealg, Rodas4(), times, dgdu!; abstol = 1.0e-5, reltol = 1.0e-5
+    )
+    z = ones(2 * length(u0))
+    t = 0.95
+    time_partial = ForwardDiff.derivative(t) do time
+        dz = similar(z, typeof(time))
+        adj.f(dz, z, p, time)
+        return dz
+    end
+    expected = vcat(zero(u0), -p .* u0 .* exp.(p .* t))
+    @test time_partial ≈ expected rtol = 1.0e-5
+end
