@@ -453,7 +453,7 @@ function vec_pjac!(out, λ, y, t, S::AdjointSensitivityIntegrand)
             if out isa typeof(tunables) && ArrayInterface.ismutable(out)
                 # Write the gradient directly into `out` instead of allocating a
                 # fresh gradient (and result tuple) on every quadrature node.
-                Enzyme.remake_zero!(out)
+                Enzyme.remake_zero!(out; deduplicate = Val(false))
                 Enzyme.autodiff(
                     sensealg.autojacvec.mode, Enzyme.Const(_enzyme_vecpjac_dot),
                     Enzyme.Active, Enzyme.Const(f), Enzyme.Const(repack),
@@ -472,8 +472,8 @@ function vec_pjac!(out, λ, y, t, S::AdjointSensitivityIntegrand)
             tmp3, tmp4, tmp6 = paramjac_config
             vtmp4 = vec(tmp4)
 
-            Enzyme.remake_zero!(out)
-            Enzyme.remake_zero!(tmp3)
+            Enzyme.remake_zero!(out; deduplicate = Val(false))
+            Enzyme.remake_zero!(tmp3; deduplicate = Val(false))
             vtmp4 .= λ
 
             _shadow_enzyme = nothing
@@ -491,7 +491,7 @@ function vec_pjac!(out, λ, y, t, S::AdjointSensitivityIntegrand)
                 fdup = if tmp6 === vf || Base.issingletontype(typeof(vf))
                     Enzyme.Const(vf)
                 else
-                    Enzyme.remake_zero!(tmp6)
+                    Enzyme.remake_zero!(tmp6; deduplicate = Val(false))
                     Enzyme.Duplicated(vf, tmp6)
                 end
                 Enzyme.autodiff(
@@ -507,7 +507,7 @@ function vec_pjac!(out, λ, y, t, S::AdjointSensitivityIntegrand)
                 # for ghost types)
                 rhs = enzyme_rhs(f)
                 shadow = if tmp6 !== rhs && typeof(tmp6) === typeof(rhs)
-                    Enzyme.remake_zero!(tmp6)
+                    Enzyme.remake_zero!(tmp6; deduplicate = Val(false))
                     tmp6
                 else
                     Enzyme.make_zero(rhs)
