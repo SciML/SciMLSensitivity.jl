@@ -2425,8 +2425,6 @@ function SciMLBase._concrete_solve_adjoint(
             end
             return reshape(tmp, size(sol))
         end
-        #adapt(typeof(u0),arr)
-        return sol
     end
 
     out, pullback = Tracker.forward(tracker_adjoint_forwardpass, u0, tunables)
