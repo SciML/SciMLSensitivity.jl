@@ -1885,7 +1885,7 @@ function _jacNoise!(
     prob = getprob(S)
     diagonal_noise = SciMLBase.is_diagonal_noise(prob)
     n = length(y)
-    m = diagonal_noise ? n : size(prob.noise_rate_prototype, 2)
+    m = diagonal_noise ? n : size(prob.noise_rate_prototype)[2]
 
     if dgrad !== nothing
         (; pJ, pf, f_cache, paramjac_noise_config) = S.diffcache
