@@ -35,6 +35,11 @@ run_tests(;
                 @time @safetestset "Concrete Solve Derivatives" include("Core9/concrete_solve_derivatives.jl")
             end
         end,
+        "Core14" => function ()
+            return @testset "Core 14" begin
+                @time @safetestset "Mooncake HVP" include("Core14/mooncake_hvp.jl")
+            end
+        end,
         "Core10" => function ()
             return @testset "Core 10" begin
                 @time @safetestset "Prob Kwargs" include("Core10/prob_kwargs.jl")
@@ -68,6 +73,7 @@ run_tests(;
                 @time @safetestset "Default DiffEq Alg" include("Core3/default_alg_diff.jl")
                 @time @safetestset "DAEProblem Adjoint Sensitivity" include("Core3/dae_adjoint.jl")
                 @time @safetestset "automatic sensealg choice" include("Core3/automatic_sensealg_choice.jl")
+                @time @safetestset "automatic VJP regressions" include("Core3/automatic_vjp_regressions.jl")
                 @time @safetestset "GaussAdjoint ZygoteVJP In-Place" include("Core3/gauss_zygote_inplace.jl")
                 @time @safetestset "Adjoint Allocation Regression" include("Core3/allocation_regression.jl")
                 @time @safetestset "SensitivityFunction developer interface" include("Core3/sensitivity_interface.jl")
@@ -119,6 +125,7 @@ run_tests(;
                 @time @safetestset "Continuous and discrete costs" include("Core7/mixed_costs.jl")
                 @time @safetestset "Fully Out of Place adjoint sensitivity" include("Core7/adjoint_oop.jl")
                 @time @safetestset "Differentiate LazyBuffer with ReverseDiff" include("Core7/lazybuffer.jl")
+                @time @safetestset "Out of Place EnzymeVJP Adjoints" include("Core7/enzyme_oop_adjoints.jl")
                 # Core 7 was split off from Core 3 due to leaks in the testsets described here https://github.com/SciML/SciMLSensitivity.jl/pull/1024
             end
         end,
@@ -205,7 +212,7 @@ run_tests(;
     end,
     all = [
         "Core1", "Core2", "Core3", "Core4", "Core5", "Core6", "Core7", "Core8",
-        "Core9", "Core10", "Core11", "Core12", "Core13", "SDE1", "SDE2", "SDE3",
+        "Core9", "Core10", "Core11", "Core12", "Core13", "Core14", "SDE1", "SDE2", "SDE3",
     ],
-    umbrellas = Dict("Downstream" => ["Core1", "Core9", "Core10", "Core3", "Core11"]),
+    umbrellas = Dict("Downstream" => ["Core1", "Core9", "Core14", "Core10", "Core3", "Core11"]),
 )

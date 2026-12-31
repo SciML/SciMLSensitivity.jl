@@ -353,7 +353,8 @@ end
 # `λ ⋅ f(y, repack(tunables), t)`, differentiated by Enzyme with respect to
 # `tunables` only (everything else held constant). Top-level so the out-of-place
 # immutable-state parameter vjp can call `Enzyme.gradient` without a closure.
-_enzyme_vecpjac_dot(f, repack, y, tunables, t, λ) = dot(vec(f(y, repack(tunables), t)), vec(λ))
+_enzyme_vecpjac_dot(f, repack, y, tunables, t, λ) = _enzyme_dot(λ, f(y, repack(tunables), t))
+_enzyme_vecpjac_dot(f, repack, y, tunables, t, λ, W) = _enzyme_dot(λ, f(y, repack(tunables), t, W))
 
 # out = λ df(u, p, t)/dp at u=y, p=p, t=t
 function vec_pjac!(out, λ, y, t, S::AdjointSensitivityIntegrand)
