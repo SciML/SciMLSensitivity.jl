@@ -44,11 +44,12 @@ ps, st = Lux.setup(Random.default_rng(), dudt2)
 function neuralodefunc(u, p, t)
     dudt2(u, p, st)[1]
 end
-function prob_neuralode(u0, p)
-    prob = ODE.ODEProblem(neuralodefunc, u0, tspan, p)
-    sol = ODE.solve(prob, ODE.Tsit5(), saveat = tsteps)
-end
 ps = CA.ComponentArray(ps)
+prob_nn = ODE.ODEProblem(neuralodefunc, u0, tspan, ps)
+
+function prob_neuralode(u0, p)
+    ODE.solve(prob_nn, ODE.Tsit5(); u0, p, saveat = tsteps)
+end
 
 function predict_neuralode(p)
     Array(prob_neuralode(u0, p))
@@ -85,13 +86,12 @@ callback = function (state, l; doplot = false)
     return l < 0.01
 end
 
-adtype1 = OPT.AutoEnzyme(; mode = Enzyme.set_runtime_activity(Enzyme.Reverse))
-optf1 = OPT.OptimizationFunction((x, p) -> loss_neuralode(x), adtype1)
+adtype = OPT.AutoEnzyme(; mode = Enzyme.set_runtime_activity(Enzyme.Reverse))
+optf1 = OPT.OptimizationFunction((x, p) -> loss_neuralode(x), adtype)
 optprob1 = OPT.OptimizationProblem(optf1, ps)
 pstart = OPT.solve(optprob1, OPO.Adam(0.01); callback, maxiters = 100).u
 
-adtype2 = OPT.AutoZygote()
-optf2 = OPT.OptimizationFunction((x, p) -> loss_neuralode(x), adtype2)
+optf2 = OPT.OptimizationFunction((x, p) -> loss_neuralode(x), adtype)
 optprob2 = OPT.OptimizationProblem(optf2, pstart)
 pmin = OPT.solve(optprob2, OOJ.NewtonTrustRegion(); callback, maxiters = 200)
 ```

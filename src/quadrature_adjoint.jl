@@ -695,7 +695,7 @@ function _adjoint_sensitivities(
                 )[1]
             end
         end
-        if rcb !== nothing && !isempty(rcb.Δλas)
+        if _may_have_algebraic_jump_correction(sol.prob, rcb) && !isempty(rcb.Δλas)
             iλ = zero(rcb.λ)
             out = zero(res')
             yy = similar(rcb.y)

@@ -2233,6 +2233,7 @@ function accumulate_cost!(
         dgrad = nothing
     ) where {TS <: SensitivityFunction}
     (; dgdu, dgdp, dg_val, g, g_grad_config) = S.diffcache
+    (dgdu === nothing && g === nothing) && return nothing
 
     if dgdu !== nothing
         if dgdp === nothing

@@ -502,4 +502,40 @@ println("Continuous Callbacks")
         sensealg = InterpolatingAdjoint(autojacvec = ReverseDiffVJP())
         @test Zygote.gradient(u -> loss_static(u; sensealg), prob.u0)[1] ≈ fd rtol = 1.0e-4
     end
+
+    @testset "concurrent shared duplicate-time callback reuse" begin
+        f_shared(u, p, t) = [p[1] * u[1] + p[2] * u[2], -p[1] * u[2]]
+        cb_shared = DiscreteCallback(
+            (u, t, integrator) -> t == 0.25,
+            integrator -> (integrator.u[1] += 0.5 * integrator.p[1])
+        )
+        sensealg = GaussAdjoint(autojacvec = ReverseDiffVJP())
+        loss_shared(p) = sum(
+            abs2,
+            Array(
+                solve(
+                    ODEProblem(f_shared, [1.0, 0.5], (0.0, 0.5), p), Tsit5();
+                    callback = cb_shared, tstops = [0.25], saveat = [0.0, 0.25, 0.5],
+                    sensealg, abstol = 1.0e-9, reltol = 1.0e-9
+                )
+            )
+        )
+        sol_check = solve(
+            ODEProblem(f_shared, [1.0, 0.5], (0.0, 0.5), [0.3, -0.2]), Tsit5();
+            callback = cb_shared, tstops = [0.25], saveat = [0.0, 0.25, 0.5],
+            abstol = 1.0e-9, reltol = 1.0e-9
+        )
+        @test count(==(0.25), sol_check.t) == 2
+        ps_list = [[0.3, -0.2], [0.5, -0.4], [0.7, -0.1], [0.2, -0.6]]
+        ps_orig = deepcopy(ps_list)
+        fds = [FiniteDiff.finite_difference_gradient(loss_shared, p) for p in ps_list]
+        tasks = [
+            Threads.@spawn Zygote.gradient(loss_shared, p)[1] for p in ps_list
+        ]
+        grads = fetch.(tasks)
+        for (g, g_fd, p, p0) in zip(grads, fds, ps_list, ps_orig)
+            @test g ≈ g_fd rtol = 1.0e-4
+            @test p == p0
+        end
+    end
 end
