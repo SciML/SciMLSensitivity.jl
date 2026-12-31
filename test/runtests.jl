@@ -168,14 +168,18 @@ run_tests(;
                 @time @safetestset "SDE Adjoint" include("SDE1/sde_stratonovich.jl")
                 @time @safetestset "SDE Scalar Noise" include("SDE1/sde_scalar_stratonovich.jl")
                 @time @safetestset "SDE Checkpointing" include("SDE1/sde_checkpointing.jl")
-                @time @safetestset "RODE Tests" include("SDE1/rode.jl")
-                @time @safetestset "SDE Ito Conversion Tests" include("SDE1/sde_transformation_test.jl")
-                @time @safetestset "SDE Ito Scalar Noise" include("SDE1/sde_scalar_ito.jl")
             end
         end,
         "SDE2" => function ()
             return @testset "SDE 2" begin
                 @time @safetestset "SDE Non-Diagonal Noise" include("SDE2/sde_nondiag_stratonovich.jl")
+            end
+        end,
+        "SDE3" => function ()
+            return @testset "SDE 3" begin
+                @time @safetestset "RODE Tests" include("SDE3/rode.jl")
+                @time @safetestset "SDE Ito Conversion Tests" include("SDE3/sde_transformation_test.jl")
+                @time @safetestset "SDE Ito Scalar Noise" include("SDE3/sde_scalar_ito.jl")
             end
         end,
         "Callbacks1" => function ()
@@ -217,7 +221,7 @@ run_tests(;
     all = [
         "Core1", "Core2", "Core3", "Core4", "Core5", "Core6", "Core7", "Core8",
         "Core9", "Core10", "Core11", "Core12", "Core13", "Core14", "Core15", "Core16",
-        "SDE1", "SDE2",
+        "SDE1", "SDE2", "SDE3",
     ],
     umbrellas = Dict("Downstream" => ["Core1", "Core9", "Core14", "Core10", "Core3", "Core11"]),
 )

@@ -79,6 +79,9 @@ versions = ["1", "1.12", "lts"]
 [SDE2]
 versions = ["1", "1.12", "lts"]
 
+[SDE3]
+versions = ["1", "1.12", "lts"]
+
 [Callbacks1]
 versions = ["1", "1.12", "lts"]
 
