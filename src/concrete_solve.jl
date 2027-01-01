@@ -53,6 +53,151 @@ function _probe_enzyme_vjp(mode, f, repack, u, p, t)
     return nothing
 end
 
+function _probe_oop_enzyme_vjp(mode, f, repack, u, tunables, p, t)
+    λ = zero(u)
+    Enzyme.gradient(
+        mode, _enzyme_vecjac_dot, Enzyme.Const(f), copy(u),
+        Enzyme.Const(p), Enzyme.Const(t), Enzyme.Const(λ)
+    )
+    if !(p === nothing || p isa SciMLBase.NullParameters)
+        Enzyme.gradient(
+            mode, _enzyme_vecpjac_dot, Enzyme.Const(f), Enzyme.Const(repack),
+            Enzyme.Const(copy(u)), copy(tunables), Enzyme.Const(t),
+            Enzyme.Const(λ)
+        )
+    end
+    return nothing
+end
+
+function _enzyme_originator_vjp(prob, u0, tunables, repack, p)
+    prob isa SciMLBase.AbstractODEProblem || return nothing
+    DiffEqBase.isinplace(prob) && return nothing
+    u0 isa GPUArraysCore.AbstractGPUArray && return nothing
+    if isfunctor(p) && !(p isa AbstractArray) && !isscimlstructure(p)
+        return nothing
+    end
+    f = unwrapped_f(prob.f)
+    t0 = prob.tspan[1]
+    ez = try
+        _probe_oop_enzyme_vjp(Enzyme.Reverse, f, repack, u0, tunables, p, t0)
+        true
+    catch
+        false
+    end
+    ez && return EnzymeVJP()
+
+    erz = try
+        _probe_oop_enzyme_vjp(
+            Enzyme.set_runtime_activity(Enzyme.Reverse), f, repack, u0, tunables, p, t0
+        )
+        true
+    catch
+        false
+    end
+    erz && return EnzymeVJP(; mode = Enzyme.set_runtime_activity(Enzyme.Reverse))
+    return nothing
+end
+
+# On Julia 1.12+, DiffEqBase's `solve_call` routes through `_merge_problem_kwargs`,
+# whose callback-erasure branch depends on a runtime `Bool`, so even passing
+# `erase_callbacks = false` leaves a union-split `CallbackSet{Vector{Any}, Vector{Any}}`
+# path in the IR that breaks Enzyme's forward-over-reverse type analysis. For an
+# already-concretized `AbstractODEProblem` with an explicit algorithm, dispatch
+# directly to `SciMLBase.__solve` so `prob.f`'s specialization level is untouched and
+# no erased callback set enters the IR.
+const _DirectSolveReal = Union{Float16, Float32, Float64, BigFloat}
+const _DirectSolveScalar = Union{_DirectSolveReal, Complex{<:_DirectSolveReal}}
+const _DirectSolveInt = Union{
+    Int8, Int16, Int32, Int64, Int128,
+    UInt8, UInt16, UInt32, UInt64, UInt128,
+    BigInt, Bool,
+}
+const _DirectSolveParamScalar = Union{_DirectSolveScalar, _DirectSolveInt}
+const _DirectSolveTimeScalar = Union{_DirectSolveReal, _DirectSolveInt}
+
+_is_plain_direct_param(::Nothing) = true
+_is_plain_direct_param(::SciMLBase.NullParameters) = true
+function _is_plain_direct_param(p::AbstractArray)
+    T = eltype(p)
+    return Base.isconcretetype(T) && T <: _DirectSolveParamScalar
+end
+_is_plain_direct_param(::Any) = false
+
+_is_plain_direct_tstops(::Nothing) = true
+_is_plain_direct_tstops(::Tuple{}) = true
+_is_plain_direct_tstops(::_DirectSolveTimeScalar) = true
+function _is_plain_direct_tstops(x::AbstractArray)
+    T = eltype(x)
+    return Base.isconcretetype(T) && T <: _DirectSolveTimeScalar
+end
+@inline function _is_plain_direct_tstops(x::Tuple)
+    return _is_plain_direct_tstops(first(x)) && _is_plain_direct_tstops(Base.tail(x))
+end
+_is_plain_direct_tstops(::Any) = false
+
+function _can_direct_ode_solve(prob, alg, kwargs)
+    return VERSION >= v"1.12-" &&
+        prob isa SciMLBase.AbstractODEProblem &&
+        !(prob isa SciMLBase.AbstractBVProblem) &&
+        alg isa OrdinaryDiffEqCore.OrdinaryDiffEqAlgorithm &&
+        !hasfield(typeof(alg), :algs) &&
+        !has_autodiff(alg) &&
+        SciMLBase.forwarddiffs_model(alg) === false &&
+        (
+        SciMLBase.specialization(prob.f) === SciMLBase.AutoSpecialize ||
+            SciMLBase.specialization(prob.f) === SciMLBase.NoSpecialize
+    ) &&
+        prob.u0 !== nothing &&
+        Base.isconcretetype(eltype(prob.u0)) &&
+        eltype(prob.u0) <: _DirectSolveScalar &&
+        _is_plain_direct_param(prob.p) &&
+        prob.tspan isa Tuple{_DirectSolveReal, _DirectSolveReal} &&
+        typeof(prob.tspan[1]) === typeof(prob.tspan[2]) &&
+        !SciMLBase.has_initialization_data(prob.f) &&
+        !haskey(kwargs, :u0) &&
+        !haskey(kwargs, :p) &&
+        !haskey(kwargs, :tspan) &&
+        !haskey(kwargs, :erase_callbacks) &&
+        !haskey(prob.kwargs, :erase_callbacks) &&
+        !haskey(kwargs, :kwargshandle) &&
+        !haskey(prob.kwargs, :kwargshandle) &&
+        !(haskey(prob.kwargs, :callback) && haskey(kwargs, :callback)) &&
+        (!haskey(kwargs, :dt) || typeof(kwargs[:dt]) === typeof(prob.tspan[1])) &&
+        (!haskey(prob.kwargs, :dt) || typeof(prob.kwargs[:dt]) === typeof(prob.tspan[1])) &&
+        (!haskey(kwargs, :tstops) || _is_plain_direct_tstops(kwargs[:tstops])) &&
+        (!haskey(prob.kwargs, :tstops) || _is_plain_direct_tstops(prob.kwargs[:tstops])) &&
+        !(hasfield(typeof(prob.f), :f) && prob.f.f isa DiffEqBase.EvalFunc)
+end
+
+function _direct_ode_solve(prob, alg, args...; kwargs...)
+    merged_kwargs = Base.structdiff(
+        merge(values(prob.kwargs), values(kwargs)),
+        NamedTuple{(:originator, :sensealg, :merge_callbacks, :kwargshandle)}
+    )
+    _alg = DiffEqBase.prepare_alg(alg, prob.u0, prob.p, prob)
+    return SciMLBase.__solve(prob, _alg, args...; merged_kwargs...)
+end
+
+function _solve_for_adjoint(originator, prob, alg, args...; wrap = Val(false), kwargs...)
+    if originator isa SciMLBase.EnzymeOriginator && _can_direct_ode_solve(prob, alg, kwargs)
+        return _direct_ode_solve(prob, alg, args...; kwargs...)
+    end
+    return solve(prob, alg, args...; wrap, kwargs...)
+end
+
+function _checkpoint_solve(prob, alg; kwargs...)
+    if _can_direct_ode_solve(prob, alg, kwargs)
+        return _direct_ode_solve(prob, alg; kwargs...)
+    end
+    return solve(prob, alg; wrap = Val(false), kwargs...)
+end
+
+function _repack_enzyme_cotangent(p, dp)
+    (dp === nothing || dp isa AbstractZero) && return nothing
+    p isa AbstractArray && return reshape(dp, size(p))
+    return to_nt(SciMLStructures.replace(Tunable(), Enzyme.make_zero(p), dp))
+end
+
 function inplace_vjp(prob, u0, p, verbose, repack)
     # The probes below call `f(du, u, p, t)` and thus cannot handle DAE
     # residuals `f(res, du, u, p, t)`; the DAE residual vjp machinery
@@ -297,17 +442,7 @@ function automatic_sensealg_choice(
             runtime_mode = Enzyme.set_runtime_activity(Enzyme.Reverse)
             for mode in (Enzyme.Reverse, runtime_mode)
                 try
-                    λ = zero(u0)
-                    Enzyme.gradient(
-                        mode, _enzyme_vecjac_dot, Enzyme.Const(f), copy(u0),
-                        Enzyme.Const(original_p), Enzyme.Const(t0), Enzyme.Const(λ)
-                    )
-                    if !(original_p === nothing || original_p isa SciMLBase.NullParameters)
-                        Enzyme.gradient(
-                            mode, _enzyme_vecpjac_dot, Enzyme.Const(f), Enzyme.Const(repack),
-                            Enzyme.Const(copy(u0)), copy(tunables), Enzyme.Const(t0), Enzyme.Const(λ)
-                        )
-                    end
+                    _probe_oop_enzyme_vjp(mode, f, repack, u0, tunables, original_p, t0)
                     vjp = EnzymeVJP(; mode)
                     break
                 catch e
@@ -615,6 +750,13 @@ function SciMLBase._concrete_solve_adjoint(
     if has_cb && default_sensealg isa AbstractAdjointSensitivityAlgorithm &&
             !(typeof(default_sensealg.autojacvec) <: Union{EnzymeVJP, ReverseDiffVJP, ReactantVJP})
         default_sensealg = setvjp(default_sensealg, ReverseDiffVJP())
+    elseif originator isa SciMLBase.EnzymeOriginator &&
+            default_sensealg isa AbstractAdjointSensitivityAlgorithm &&
+            !(default_sensealg.autojacvec isa EnzymeVJP)
+        vjp_ez = _enzyme_originator_vjp(prob, u0, tunables, repack, p)
+        if vjp_ez !== nothing
+            default_sensealg = setvjp(default_sensealg, vjp_ez)
+        end
     end
     return SciMLBase._concrete_solve_adjoint(
         prob, alg, default_sensealg, u0, p,
@@ -759,24 +901,61 @@ function SciMLBase._concrete_solve_adjoint(
         )
     end
 
-    if p === nothing || p isa SciMLBase.NullParameters
-        tunables, repack = p, identity
+    tunables, repack = if p === nothing || p isa SciMLBase.NullParameters
+        p, identity
     elseif isscimlstructure(p)
-        tunables, repack, aliases = canonicalize(Tunable(), p)
+        t_val, repack_fn, _ = canonicalize(Tunable(), p)
+        t_val, repack_fn
     elseif supports_functor_params(sensealg) && isfunctor(p)
-        tunables, repack = Functors.functor(p)
+        Functors.functor(p)
     else
         throw(SciMLStructuresCompatibilityError())
     end
-    # Remove saveat, etc. from kwargs since it's handled separately
-    # and letting it jump back in there can break the adjoint
-    kwargs_prob = NamedTuple(
-        filter(
-            x -> x[1] != :saveat && x[1] != :save_start &&
-                x[1] != :save_end && x[1] != :save_idxs &&
-                (x[1] != :callback || _has_effective_callback(x[2])),
-            prob.kwargs
+    # Strip empty/erased callbacks (e.g. `CallbackSet{Vector{Any}, Vector{Any}}`
+    # from DiffEqBase on Julia 1.12+) via self-dispatch so `_prob` stays concretely
+    # typed without introducing an extra wrapper frame. An explicitly passed empty
+    # `callback` kwarg also suppresses any callback stored in `prob.kwargs`.
+    if haskey(kwargs, :callback) && !_has_effective_callback(kwargs[:callback])
+        kwargs_nocb = Base.structdiff(values(kwargs), NamedTuple{(:callback,)})
+        if haskey(prob.kwargs, :callback)
+            prob_nocb = remake(
+                prob;
+                kwargs = Base.structdiff(values(prob.kwargs), NamedTuple{(:callback,)})
+            )
+            out,
+                backpass = SciMLBase._concrete_solve_adjoint(
+                prob_nocb, alg, sensealg, u0, p, originator, args...;
+                save_start, save_end, saveat, save_idxs, initializealg_default,
+                kwargs_nocb...
+            )
+            @reset out.prob = prob
+            return out, backpass
+        end
+        return SciMLBase._concrete_solve_adjoint(
+            prob, alg, sensealg, u0, p, originator, args...;
+            save_start, save_end, saveat, save_idxs, initializealg_default,
+            kwargs_nocb...
         )
+    end
+    if haskey(prob.kwargs, :callback) && !_has_effective_callback(prob.kwargs[:callback])
+        prob_nocb = remake(
+            prob; kwargs = Base.structdiff(values(prob.kwargs), NamedTuple{(:callback,)})
+        )
+        out,
+            backpass = SciMLBase._concrete_solve_adjoint(
+            prob_nocb, alg, sensealg, u0, p, originator, args...;
+            save_start, save_end, saveat, save_idxs, initializealg_default,
+            kwargs...
+        )
+        @reset out.prob = prob
+        return out, backpass
+    end
+
+    # Remove saveat, etc. from kwargs since it's handled separately
+    # and letting it jump back in there can break the adjoint.
+    kwargs_prob = Base.structdiff(
+        values(prob.kwargs),
+        NamedTuple{(:saveat, :save_start, :save_end, :save_idxs)}
     )
 
     if haskey(kwargs, :callback)
@@ -891,21 +1070,21 @@ function SciMLBase._concrete_solve_adjoint(
 
     _prob = remake(_prob, u0 = new_u0, p = new_p)
 
-    if sensealg isa BacksolveAdjoint
-        sol = solve(
-            _prob, alg, args...; initializealg = new_initializealg, save_noise = true,
-            save_start, save_end,
+    sol = if sensealg isa BacksolveAdjoint
+        _solve_for_adjoint(
+            originator, _prob, alg, args...; initializealg = new_initializealg,
+            save_noise = true, save_start, save_end,
             saveat, wrap = Val(false), kwargs_fwd...
         )
     elseif ischeckpointing(sensealg)
-        sol = solve(
-            _prob, alg, args...; initializealg = new_initializealg, save_noise = true,
-            save_start = true, save_end = true,
+        _solve_for_adjoint(
+            originator, _prob, alg, args...; initializealg = new_initializealg,
+            save_noise = true, save_start = true, save_end = true,
             saveat, wrap = Val(false), kwargs_fwd...
         )
     else
-        sol = solve(
-            _prob, alg, args...; initializealg = new_initializealg,
+        _solve_for_adjoint(
+            originator, _prob, alg, args...; initializealg = new_initializealg,
             save_noise = true, save_start = true,
             save_end = true, wrap = Val(false), kwargs_fwd...
         )
@@ -915,63 +1094,68 @@ function SciMLBase._concrete_solve_adjoint(
     # solver to do the backsolve all the way back to `u0` Since the start aliases
     # `_prob.u0`, this doesn't actually use more memory But it cleans up the
     # implementation and makes `save_start` and `save_end` arg safe.
-    if sensealg isa BacksolveAdjoint
+    T_t = typeof(_prob.tspan[2])
+    out, ts,
+        only_end = if sensealg isa BacksolveAdjoint
         # Saving behavior unchanged
-        ts = current_time(sol)
-        only_end = length(ts) == 1 && ts[1] == _prob.tspan[2]
-        out = _sensitivity_solution(sol, state_values(sol), ts)
+        ts_b = current_time(sol)
+        only_end_b = length(ts_b) == 1 && ts_b[1] == _prob.tspan[2]
+        _sensitivity_solution(sol, state_values(sol), ts_b), ts_b, only_end_b
     elseif saveat isa Number
-        if _prob.tspan[2] > _prob.tspan[1]
-            ts = _prob.tspan[1]:convert(typeof(_prob.tspan[2]), abs(saveat)):_prob.tspan[2]
+        ts_range = if _prob.tspan[2] > _prob.tspan[1]
+            collect(_prob.tspan[1]:convert(T_t, abs(saveat)):_prob.tspan[2])
         else
-            ts = _prob.tspan[2]:convert(typeof(_prob.tspan[2]), abs(saveat)):_prob.tspan[1]
+            collect(_prob.tspan[2]:convert(T_t, abs(saveat)):_prob.tspan[1])
         end
-        # if _prob.tspan[2]-_prob.tspan[1] is not a multiple of saveat, one looses the last ts value
-        last(current_time(sol)) !== ts[end] && (ts = fix_endpoints(sensealg, sol, ts))
-        if cb === nothing
-            _out = sol(ts)
+        ts_fixed = last(current_time(sol)) !== ts_range[end] ?
+            fix_endpoints(sensealg, sol, ts_range) : ts_range
+        _out, ts_n = if cb === nothing
+            sol(ts_fixed), ts_fixed
         else
             _, duplicate_iterator_times = separate_nonunique(current_time(sol))
-            _out, ts = out_and_ts(ts, duplicate_iterator_times, sol)
+            out_and_ts(ts_fixed, duplicate_iterator_times, sol)
         end
 
-        out = if save_idxs === nothing
-            out = _sensitivity_solution(sol, state_values(_out), ts)
+        out_n = if save_idxs === nothing
+            _sensitivity_solution(sol, state_values(_out), ts_n)
         else
             _outf = getu(_out, save_idxs)
-            out = _sensitivity_solution(sol, _outf(_out), ts)
+            _sensitivity_solution(sol, _outf(_out), ts_n)
         end
-        only_end = length(ts) == 1 && ts[1] == _prob.tspan[2]
+        out_n, ts_n, (length(ts_n) == 1 && ts_n[1] == _prob.tspan[2])
     elseif isempty(saveat)
         no_start = !save_start
         no_end = !save_end
         sol_idxs = 1:length(sol.u)
         no_start && (sol_idxs = sol_idxs[2:end])
         no_end && (sol_idxs = sol_idxs[1:(end - 1)])
-        only_end = length(sol_idxs) <= 1
+        only_end_e = length(sol_idxs) <= 1
         _u = sol.u[sol_idxs]
         u = save_idxs === nothing ? _u : [x[save_idxs] for x in _u]
-        ts = current_time(sol, sol_idxs)
-        out = _sensitivity_solution(sol, u, ts)
+        ts_e = current_time(sol, sol_idxs)
+        _sensitivity_solution(sol, u, ts_e), ts_e, only_end_e
     else
         _saveat = saveat isa Array ? sort(saveat) : saveat # for minibatching
-        if cb === nothing
-            _saveat = eltype(_saveat) <: typeof(prob.tspan[2]) ?
-                convert.(typeof(_prob.tspan[2]), _saveat) : _saveat
-            ts = _saveat
-            _out = sol(ts)
+        _out,
+            ts_s = if cb === nothing
+            ts_conv = if eltype(_saveat) <: T_t
+                _saveat isa Vector{T_t} ? _saveat : T_t[x for x in _saveat]
+            else
+                _saveat isa Vector ? _saveat : collect(_saveat)
+            end
+            sol(ts_conv), ts_conv
         else
-            _ts, duplicate_iterator_times = separate_nonunique(current_time(sol))
-            _out, ts = out_and_ts(_saveat, duplicate_iterator_times, sol)
+            _, duplicate_iterator_times = separate_nonunique(current_time(sol))
+            out_and_ts(_saveat, duplicate_iterator_times, sol)
         end
 
-        out = if save_idxs === nothing
-            out = _sensitivity_solution(sol, state_values(_out), ts)
+        out_s = if save_idxs === nothing
+            _sensitivity_solution(sol, state_values(_out), ts_s)
         else
             _outf = getu(_out, save_idxs)
-            out = _sensitivity_solution(sol, _outf(_out), ts)
+            _sensitivity_solution(sol, _outf(_out), ts_s)
         end
-        only_end = length(ts) == 1 && ts[1] == _prob.tspan[2]
+        out_s, ts_s, (length(ts_s) == 1 && ts_s[1] == _prob.tspan[2])
     end
 
     @reset out.prob = prob
@@ -993,14 +1177,21 @@ function SciMLBase._concrete_solve_adjoint(
         nothing
     end
 
-    function adjoint_sensitivity_backpass(Δ)
-        Δ = Δ isa AbstractThunk ? unthunk(Δ) : Δ
-        Δu = if convert_enzyme_cotangent !== nothing
-            VectorOfArray(map(convert_enzyme_cotangent, state_values(Δ)))
+    function adjoint_sensitivity_backpass(_Δ)
+        _Δ = _Δ isa AbstractThunk ? unthunk(_Δ) : _Δ
+        # Unwrap the primal solution shadow to `.u` (or transposed dual
+        # cotangents) so `df_iip`/`df_oop` (captured by `ReverseLossCallback`)
+        # do not retain the full solution.
+        Δ = if convert_enzyme_cotangent !== nothing
+            VectorOfArray(map(convert_enzyme_cotangent, state_values(_Δ)))
+        elseif _Δ isa SciMLBase.AbstractTimeseriesSolution &&
+                _Δ.u isa AbstractArray{<:AbstractArray}
+            _Δ.u
         else
-            Δ isa Union{Tangent, NamedTuple} ? unthunk.(tangent_field(Δ, :u)) : Δ
+            _Δ
         end
-        Δt = unthunk(tangent_field(Δ, :t))
+        Δu = Δ isa Union{Tangent, NamedTuple} ? unthunk.(tangent_field(Δ, :u)) : Δ
+        Δt = unthunk(tangent_field(_Δ, :t))
         # Saved time points that coincide with an event time move with the
         # event time under parameter perturbation; the event correction in
         # the reverse callbacks turns their cotangents into λ jumps.
@@ -1328,33 +1519,30 @@ function SciMLBase._concrete_solve_adjoint(
             # The loss may depend on `p` directly through the solution object, e.g. via an
             # observed variable; that part arrives in `Δ.prob.p` rather than `Δ.u`.
             dp = Zygote.accum(
-                dp, tunable_cotangent(p, solution_parameter_cotangent(Δ))
+                dp, tunable_cotangent(p, solution_parameter_cotangent(_Δ))
             )
 
-            _,
-                repack_adjoint = if p === nothing || p === SciMLBase.NullParameters()
-                nothing, x -> (x,)
+            dp_tan = if p === nothing || p === SciMLBase.NullParameters()
+                dp
             elseif isscimlstructure(p)
-                Zygote.pullback(p) do p
-                    t, _, _ = canonicalize(Tunable(), p)
-                    t
+                if originator isa SciMLBase.EnzymeOriginator
+                    _repack_enzyme_cotangent(p, dp)
+                else
+                    _, repack_adjoint = Zygote.pullback(p) do p
+                        t, _, _ = canonicalize(Tunable(), p)
+                        t
+                    end
+                    repack_adjoint(dp)[1]
                 end
             elseif isfunctor(p) && supports_functor_params(sensealg)
-                Zygote.pullback(p) do p
+                _, repack_adjoint = Zygote.pullback(p) do p
                     t, _ = Functors.functor(p)
                     t
                 end
+                repack_adjoint(dp)[1]
             else
-                nothing, x -> (x,)
+                dp
             end
-
-            # Repack the flat tunable cotangent `dp` into the parameter's
-            # structural tangent (a NamedTuple for MTKParameters; identity for
-            # plain-array params). The EnzymeOriginator `solve_up` reverse rule
-            # accumulates structural tangents field-wise, so returning a flat
-            # vector here broadcasts against the structured shadow (e.g. an
-            # `MTKParameters`) and errors.
-            dp_tan = repack_adjoint(dp)[1]
             _accum_initials_cotangent(p, igs_initials, dp_tan)
         end
 
@@ -1733,24 +1921,30 @@ function SciMLBase._concrete_solve_adjoint(
         args...; saveat = eltype(prob.tspan)[],
         kwargs...
     ) where {CS, CTS}
-    if p === nothing || p isa SciMLBase.NullParameters
-        tunables, repack = p, identity
+    tunables, repack = if p === nothing || p isa SciMLBase.NullParameters
+        p, identity
     elseif isscimlstructure(p)
-        tunables, repack, _ = canonicalize(Tunable(), p)
+        t_val, repack_fn, _ = canonicalize(Tunable(), p)
+        t_val, repack_fn
     else
         throw(SciMLStructuresCompatibilityError())
     end
 
-    if saveat isa Number
-        _saveat = prob.tspan[1]:saveat:prob.tspan[2]
-    else
-        _saveat = saveat
+    if haskey(kwargs, :callback) && !_has_effective_callback(kwargs[:callback])
+        kwargs_nocb = Base.structdiff(values(kwargs), NamedTuple{(:callback,)})
+        return SciMLBase._concrete_solve_adjoint(
+            prob, alg, sensealg, u0, p, originator, args...; saveat, kwargs_nocb...
+        )
     end
 
+    _saveat = saveat isa Number ? (prob.tspan[1]:saveat:prob.tspan[2]) : saveat
+
     # use the callback in kwargs, not prob
-    kwargs_prob = NamedTuple(filter(x -> x[1] != :callback, prob.kwargs))
+    kwargs_prob = Base.structdiff(values(prob.kwargs), NamedTuple{(:callback,)})
     _prob = remake(prob; p, u0, kwargs = kwargs_prob)
-    sol = solve(_prob, alg, args...; saveat = _saveat, wrap = Val(false), kwargs...)
+    sol = _solve_for_adjoint(
+        originator, _prob, alg, args...; saveat = _saveat, wrap = Val(false), kwargs...
+    )
 
     if originator isa SciMLBase.EnzymeOriginator
         @reset sol.prob = prob
@@ -2017,35 +2211,41 @@ function SciMLBase._concrete_solve_adjoint(
             dp = grad[(nu + 1):end]
         end
 
-        _,
-            repack_adjoint = if p === nothing || p === SciMLBase.NullParameters() ||
-                !isscimlstructure(p)
-            nothing, x -> (x,)
-        elseif isscimlstructure(p)
-            Zygote.pullback(p) do p
-                t, _, _ = canonicalize(Tunable(), p)
-                t
-            end
-        else
-            nothing, x -> (x,)
-        end
-
         dp = Zygote.accum(
             unthunk(dp),
             tunable_cotangent(p, solution_parameter_cotangent(Δ))
         )
 
+        dp_tangent = if p === nothing || p === SciMLBase.NullParameters() ||
+                !isscimlstructure(p)
+            dp
+        elseif originator isa SciMLBase.EnzymeOriginator
+            _repack_enzyme_cotangent(p, dp)
+        else
+            _, repack_adjoint = Zygote.pullback(p) do p
+                t, _, _ = canonicalize(Tunable(), p)
+                t
+            end
+            repack_adjoint(dp)[1]
+        end
+
         return if originator isa SciMLBase.TrackerOriginator ||
                 originator isa SciMLBase.ReverseDiffOriginator
             (
                 NoTangent(), NoTangent(), unthunk(du0),
-                repack_adjoint(dp)[1], NoTangent(),
+                dp_tangent, NoTangent(),
+                ntuple(_ -> NoTangent(), length(args))...,
+            )
+        elseif originator isa SciMLBase.EnzymeOriginator
+            (
+                NoTangent(), NoTangent(), NoTangent(),
+                unthunk(du0), dp_tangent, NoTangent(),
                 ntuple(_ -> NoTangent(), length(args))...,
             )
         else
             (
                 NoTangent(), NoTangent(), NoTangent(),
-                du0, repack_adjoint(dp)[1], NoTangent(),
+                du0, dp_tangent, NoTangent(),
                 ntuple(_ -> NoTangent(), length(args))...,
             )
         end
