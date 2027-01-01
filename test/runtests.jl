@@ -58,7 +58,6 @@ run_tests(;
             return @testset "Core 2" begin
                 @time @safetestset "Literal Adjoint" include("Core2/literal_adjoint.jl")
                 @time @safetestset "ForwardDiff Chunking Adjoints" include("Core2/forward_chunking.jl")
-                @time @safetestset "Stiff Adjoints" include("Core2/stiff_adjoints.jl")
                 @time @safetestset "Scalar u0" include("Core2/scalar_u.jl")
                 @time @safetestset "Error Messages" include("Core2/error_messages.jl")
                 @time @safetestset "Autodiff Events" include("Core2/autodiff_events.jl")
@@ -150,9 +149,18 @@ run_tests(;
             return @testset "Core 13" begin
                 @time @safetestset "Observed parameter cotangent" include("Core13/observed_parameter.jl")
                 @time @safetestset "Nonlinear observed parameter cotangent" include("Core13/nonlinear_observed_parameter.jl")
-                @time @safetestset "MTK Events Adjoint" include("Core13/mtk_events.jl")
                 @time @safetestset "SCCNonlinearProblem" include("Core13/scc_nonlinearsolve.jl")
                 @time @safetestset "EnzymeVJP Repeated Adjoint" include("Core13/enzyme_vjp_repeated_adjoint.jl")
+            end
+        end,
+        "Core15" => function ()
+            return @testset "Core 15" begin
+                @time @safetestset "Stiff Adjoints" include("Core15/stiff_adjoints.jl")
+            end
+        end,
+        "Core16" => function ()
+            return @testset "Core 16" begin
+                @time @safetestset "MTK Events Adjoint" include("Core16/mtk_events.jl")
             end
         end,
         "SDE1" => function ()
@@ -212,7 +220,8 @@ run_tests(;
     end,
     all = [
         "Core1", "Core2", "Core3", "Core4", "Core5", "Core6", "Core7", "Core8",
-        "Core9", "Core10", "Core11", "Core12", "Core13", "Core14", "SDE1", "SDE2", "SDE3",
+        "Core9", "Core10", "Core11", "Core12", "Core13", "Core14", "Core15", "Core16",
+        "SDE1", "SDE2", "SDE3",
     ],
     umbrellas = Dict("Downstream" => ["Core1", "Core9", "Core14", "Core10", "Core3", "Core11"]),
 )
