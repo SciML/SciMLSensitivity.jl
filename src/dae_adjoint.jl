@@ -576,13 +576,13 @@ function dae_vec_pjac!(out, λ, y, t, S)
         if isinplace
             res_primal, res_shadow, f_shadow = paramjac_config
             vec(res_shadow) .= vec(λ)
-            Enzyme.remake_zero!(res_primal)
-            Enzyme.remake_zero!(out)
+            Enzyme.remake_zero!(res_primal; deduplicate = Val(false))
+            Enzyme.remake_zero!(out; deduplicate = Val(false))
             vf = SciMLBase.Void(f)
             fdup = if Base.issingletontype(typeof(vf))
                 Enzyme.Const(vf)
             else
-                Enzyme.remake_zero!(f_shadow)
+                Enzyme.remake_zero!(f_shadow; deduplicate = Val(false))
                 Enzyme.Duplicated(vf, f_shadow)
             end
             Enzyme.autodiff(
@@ -593,7 +593,7 @@ function dae_vec_pjac!(out, λ, y, t, S)
                 Enzyme.Duplicated(tunables, out), Enzyme.Const(t)
             )
         else
-            Enzyme.remake_zero!(out)
+            Enzyme.remake_zero!(out; deduplicate = Val(false))
             Enzyme.autodiff(
                 sensealg.autojacvec.mode, Enzyme.Const(_enzyme_dae_vecpjac_dot),
                 Enzyme.Active, Enzyme.Const(f), Enzyme.Const(repack),
