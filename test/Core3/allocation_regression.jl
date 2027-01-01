@@ -17,6 +17,7 @@
 # instrumentation, so they are skipped when coverage is active. 3 is a
 # behavioral check and always runs.
 using SciMLSensitivity, OrdinaryDiffEq, LinearAlgebra, Test
+using OrdinaryDiffEqRosenbrock: Rodas4
 using Enzyme
 using ForwardDiff
 
