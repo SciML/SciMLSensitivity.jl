@@ -1162,6 +1162,11 @@ function _enzyme_mixed_dual_vecjacobian!(
         out_ = W === nothing ? f_oop(y, p, t) : f_oop(y, p, t, W)
         recursive_copyto!(dy, _enzyme_vec(out_))
     end
+    if dλ !== nothing
+        # The cotangent is already packed into the caller's destination;
+        # packing a fresh one here would be discarded by mutating callers.
+        return dλ
+    end
     return _pack_dual_new(_has_dual(p) ? promote_type(D, eltype(dλ0)) : D, dλ0, dλp)
 end
 
