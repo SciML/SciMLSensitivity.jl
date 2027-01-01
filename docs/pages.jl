@@ -32,6 +32,7 @@ pages = [
         "Partial Differential Equations (PDEs)" => Any[
             "examples/pde/pde_constrained.md",
             "examples/pde/brusselator.md",
+            "examples/pde/activator_inhibitor.md",
         ],
         "Hybrid and Jump Equations" => Any[
             "examples/hybrid_jump/hybrid_diffeq.md",
