@@ -1417,7 +1417,7 @@ function _vecjacobian!(
         ytmp = _tmp5
     end
 
-    Enzyme.remake_zero!(tmp1) # should be removed for dλ
+    Enzyme.remake_zero!(tmp1; deduplicate = Val(false)) # should be removed for dλ
     vec(ytmp) .= vec(y)
 
     # When the caller does not request a parameter gradient (`dgrad === nothing`,
@@ -1436,7 +1436,7 @@ function _vecjacobian!(
     _shadow_p = nothing
     dup = if !_skip_p_grad && !(tmp2 isa SciMLBase.NullParameters)
         # tmp2 .= 0
-        Enzyme.remake_zero!(tmp2)
+        Enzyme.remake_zero!(tmp2; deduplicate = Val(false))
         if _cached_shadow isa EnzymeViewPrimalBuffer
             # p is a view-backed array (e.g. ComponentArray with SubArray data).
             # The shadow tmp2 = zero(tunables) is a dense array of a different
@@ -1447,7 +1447,7 @@ function _vecjacobian!(
             _shadow_p = _sp
             Enzyme.Duplicated(_cached_shadow.buf, _sp)
         elseif _cached_shadow !== nothing
-            Enzyme.remake_zero!(_cached_shadow)
+            Enzyme.remake_zero!(_cached_shadow; deduplicate = Val(false))
             _sp = _cached_shadow
             _shadow_p = _sp
             Enzyme.Duplicated(p, _sp)
@@ -1464,7 +1464,7 @@ function _vecjacobian!(
     #if dy !== nothing
     #      tmp3 = dy
     #else
-    Enzyme.remake_zero!(tmp3)
+    Enzyme.remake_zero!(tmp3; deduplicate = Val(false))
     #end
 
     vec(tmp4) .= vec(λ)
@@ -1480,7 +1480,7 @@ function _vecjacobian!(
         fdup = if _tmp6 === vf || Base.issingletontype(typeof(vf))
             Enzyme.Const(vf)
         else
-            Enzyme.remake_zero!(_tmp6)
+            Enzyme.remake_zero!(_tmp6; deduplicate = Val(false))
             Enzyme.Duplicated(vf, _tmp6)
         end
 
@@ -1519,7 +1519,7 @@ function _vecjacobian!(
         # primal (e.g. a bare MTK rhs once the container is peeled) — must be
         # passed `Const`: Enzyme rejects `Duplicated` for ghost types.
         shadow = if _tmp6 !== f && typeof(_tmp6) === typeof(f)
-            Enzyme.remake_zero!(_tmp6)
+            Enzyme.remake_zero!(_tmp6; deduplicate = Val(false))
             _tmp6
         else
             Enzyme.make_zero(f)
@@ -1774,21 +1774,21 @@ function _dae_vecjacobian!(
         dushadow = _dushadow
     end
 
-    Enzyme.remake_zero!(tmp1)
-    Enzyme.remake_zero!(dushadow)
+    Enzyme.remake_zero!(tmp1; deduplicate = Val(false))
+    Enzyme.remake_zero!(dushadow; deduplicate = Val(false))
     vec(ytmp) .= vec(y)
     vec(dutmp) .= vec(du)
 
     _skip_p_grad = (dgrad === nothing || isempty(dgrad)) ||
         tmp2 isa SciMLBase.NullParameters
     dup = if !_skip_p_grad
-        Enzyme.remake_zero!(tmp2)
+        Enzyme.remake_zero!(tmp2; deduplicate = Val(false))
         Enzyme.Duplicated(p, tmp2)
     else
         Enzyme.Const(p)
     end
 
-    Enzyme.remake_zero!(tmp3)
+    Enzyme.remake_zero!(tmp3; deduplicate = Val(false))
     vec(tmp4) .= vec(λ)
 
     # A residual with no captured state is a ghost type that Enzyme rejects in
@@ -1797,7 +1797,7 @@ function _dae_vecjacobian!(
     fdup = if Base.issingletontype(typeof(vf))
         Enzyme.Const(vf)
     else
-        Enzyme.remake_zero!(_tmp6)
+        Enzyme.remake_zero!(_tmp6; deduplicate = Val(false))
         Enzyme.Duplicated(vf, _tmp6)
     end
 
@@ -2156,8 +2156,8 @@ function _jacNoise!(
         # `i` with `λ`: computes the vjp of the `i`-th Wiener column of the noise
         # term. For diagonal noise a single scalar `λ[i]` at component `i`
         # computes the vjp of the `i`-th diagonal noise component.
-        Enzyme.remake_zero!(du_out)
-        Enzyme.remake_zero!(du_seed)
+        Enzyme.remake_zero!(du_out; deduplicate = Val(false))
+        Enzyme.remake_zero!(du_seed; deduplicate = Val(false))
         if diag
             du_seed[i] = λ[i]
         else
@@ -2165,24 +2165,24 @@ function _jacNoise!(
         end
 
         vec(u_buf) .= vec(y)
-        Enzyme.remake_zero!(du_u)
+        Enzyme.remake_zero!(du_u; deduplicate = Val(false))
 
         _shadow_p = nothing
         dup_p = if want_pgrad
             if cached_shadow isa EnzymeViewPrimalBuffer
                 # view-backed p: dense primal buffer + dense shadow, both re-zeroed.
                 copyto!(cached_shadow.buf, p)
-                Enzyme.remake_zero!(dp_dense)
+                Enzyme.remake_zero!(dp_dense; deduplicate = Val(false))
                 _shadow_p = dp_dense
                 Enzyme.Duplicated(cached_shadow.buf, dp_dense)
             elseif cached_shadow !== nothing
                 # SciMLStructures p: disjoint `make_zero(p)` shadow (see #1470).
-                Enzyme.remake_zero!(cached_shadow)
+                Enzyme.remake_zero!(cached_shadow; deduplicate = Val(false))
                 _shadow_p = cached_shadow
                 Enzyme.Duplicated(p, cached_shadow)
             else
                 # plain-array p: the dense shadow buffer is the gradient.
-                Enzyme.remake_zero!(dp_dense)
+                Enzyme.remake_zero!(dp_dense; deduplicate = Val(false))
                 _shadow_p = dp_dense
                 Enzyme.Duplicated(p, dp_dense)
             end
@@ -2190,7 +2190,7 @@ function _jacNoise!(
             Enzyme.Const(p)
         end
 
-        Enzyme.remake_zero!(func_shadow)
+        Enzyme.remake_zero!(func_shadow; deduplicate = Val(false))
         if inplace
             Enzyme.autodiff(
                 enzyme_mode, Enzyme.Duplicated(func, func_shadow), Enzyme.Const,
