@@ -661,14 +661,14 @@ function vec_pjac!(out, λ, y, t, S::GaussIntegrand)
             tmp3, tmp4, tmp6 = paramjac_config
             vtmp4 = vec(tmp4)
             vtmp4 .= λ
-            Enzyme.remake_zero!(tmp3)
-            Enzyme.remake_zero!(out)
+            Enzyme.remake_zero!(tmp3; deduplicate = Val(false))
+            Enzyme.remake_zero!(out; deduplicate = Val(false))
             # same fast path as `_vecjacobian!`: no differentiable state in `pf`
             # (`make_zero` returned the primal) ⇒ `Const`, no shadow to re-zero
             fdup = if tmp6 === pf || Base.issingletontype(typeof(pf))
                 Enzyme.Const(pf)
             else
-                Enzyme.remake_zero!(tmp6)
+                Enzyme.remake_zero!(tmp6; deduplicate = Val(false))
                 Enzyme.Duplicated(pf, tmp6)
             end
 
@@ -686,7 +686,7 @@ function vec_pjac!(out, λ, y, t, S::GaussIntegrand)
             if out isa typeof(tunables) && ArrayInterface.ismutable(out)
                 # Write the gradient directly into `out` instead of allocating a
                 # fresh gradient (and result tuple) on every quadrature node.
-                Enzyme.remake_zero!(out)
+                Enzyme.remake_zero!(out; deduplicate = Val(false))
                 Enzyme.autodiff(
                     sensealg.autojacvec.mode, Enzyme.Const(_enzyme_vecpjac_dot),
                     Enzyme.Active, Enzyme.Const(f), Enzyme.Const(repack),

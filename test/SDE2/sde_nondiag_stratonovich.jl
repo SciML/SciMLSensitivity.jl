@@ -958,6 +958,12 @@ end
     @test gFinD ≈ gZy rtol = 1.0e-4
     gZy = Zygote.gradient(p -> loss(p, Z = Z, sensealg = ForwardDiffSensitivity()), p)[1]
     @test gFinD ≈ gZy rtol = 1.0e-4
+
+    for adjoint in (BacksolveAdjoint, InterpolatingAdjoint)
+        sensealg = adjoint(autojacvec = false)
+        gZy = Zygote.gradient(p -> loss(p; Z, sensealg), p)[1]
+        @test gFinD ≈ gZy rtol = 1.0e-4
+    end
 end
 
 @testset "Diagonal forward SDE and Non-Diagonal Reverse SDE with Non-Square input" begin
