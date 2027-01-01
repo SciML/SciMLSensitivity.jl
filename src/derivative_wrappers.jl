@@ -1162,6 +1162,7 @@ function _enzyme_mixed_dual_vecjacobian!(
         out_ = W === nothing ? f_oop(y, p, t) : f_oop(y, p, t, W)
         recursive_copyto!(dy, _enzyme_vec(out_))
     end
+    dλ === nothing || return dλ
     return _pack_dual_new(_has_dual(p) ? promote_type(D, eltype(dλ0)) : D, dλ0, dλp)
 end
 
