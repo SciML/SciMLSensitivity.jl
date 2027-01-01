@@ -56,7 +56,7 @@ function mixed_time_allocations(mode, n)
     vjp!() = SciMLSensitivity._enzyme_mixed_dual_vecjacobian!(
         dλ, y, λ, p, td, S, vjp, dgrad, nothing, nothing
     )
-    @test vjp!() === dλ
+    @test (@inferred vjp!()) === dλ
     @test dλ == dλ_expected
     @test ForwardDiff.value.(dgrad) ≈ ForwardDiff.value.(dgrad_expected)
     @test ForwardDiff.partials.(dgrad, 1) ≈ ForwardDiff.partials.(dgrad_expected, 1)
@@ -101,6 +101,46 @@ end
         @test direct_bytes <= n * sizeof(Float64)
         @test rhs_bytes <= n * sizeof(ForwardDiff.Dual{:time, Float64, 1}) + 4096
     end
+end
+
+@testset "Enzyme adjoint cache reuse and mixed-dual fallback" begin
+    f!(du, u, p, t) = (du .= (p .+ t) .* u; nothing)
+    dgdu!(out, u, p, t, i) = (out .= 2 .* u; nothing)
+    u, p, λ = [1.0, 2.0], [0.5, -0.25], [1.0, -2.0]
+    sol = solve(ODEProblem(f!, u, (0.0, 1.0), p), Tsit5())
+    vjp = EnzymeVJP()
+    sensealg = InterpolatingAdjoint(; autojacvec = vjp)
+    S = ODEAdjointProblem(sol, sensealg, Rodas4(), [1.0], dgdu!).f.f
+    t = 0.25
+    dual = ForwardDiff.Dual{:time}
+    td = dual(t, 1.0)
+    y = dual.(u, [0.5, 1.5])
+
+    # Equal state and parameter lengths reuse the real scratch across paths.
+    for (time, state, params) in (
+            (t, u, [0.5, -0.25]), (td, y, [0.75, 0.25]), (t, u, [-0.5, 1.0]),
+        )
+        copyto!(p, params)
+        dλ, dgrad = similar(state), similar(state)
+        SciMLSensitivity.vecjacobian!(dλ, state, λ, p, time, S; dgrad)
+        @test dλ == (params .+ time) .* λ
+        @test dgrad == state .* λ
+        @test p == params
+    end
+    @test u == [1.0, 2.0]
+    @test y == dual.([1.0, 2.0], [0.5, 1.5])
+    @test λ == [1.0, -2.0]
+
+    # Two time directions use the coefficient-wise fallback.
+    td_wide = dual(t, 1.0, -2.0)
+    y_wide = dual.(u, [0.5, 1.5], [2.0, -1.0])
+    λ_wide = dual.(λ, [-0.5, 0.5], [2.0, -0.5])
+    dλ, dgrad = similar(y_wide), similar(y_wide)
+    @test SciMLSensitivity._enzyme_mixed_dual_vecjacobian!(
+        dλ, y_wide, λ_wide, p, td_wide, S, vjp, dgrad, nothing, nothing
+    ) === dλ
+    @test dλ == (p .+ td_wide) .* λ_wide
+    @test dgrad == y_wide .* λ_wide
 end
 
 struct _TwoMatRHS
