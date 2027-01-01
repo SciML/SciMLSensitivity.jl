@@ -44,3 +44,5 @@ grad2 = DifferentiationInterface.gradient(test_kwargs_in_prob, prep2, backend, p
 
 # Both should give the same gradient
 @test grad1[1] ≈ grad2[1] rtol = 1.0e-10
+# u(1) = exp(p), so du(1)/dp = exp(p)
+@test grad1[1] ≈ exp(p[1]) rtol = 1.0e-6

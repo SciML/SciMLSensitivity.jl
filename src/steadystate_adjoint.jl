@@ -125,8 +125,13 @@ end
                     du, u,
                     p,
                 ) -> unwrapped_f(f)(
-                    reshape(u, usize), reshape(u, usize), p, nothing
+                    reshape(du, usize), reshape(u, usize), p, nothing
                 )
+            )
+        elseif sensealg.autojacvec isa EnzymeVJP
+            _f = unwrapped_f(f)
+            nlfunc = NonlinearFunction{true}(
+                (du, u, p) -> (copyto!(du, vec(_f(reshape(u, usize), p, nothing))); nothing)
             )
         else
             nlfunc = NonlinearFunction{false}(

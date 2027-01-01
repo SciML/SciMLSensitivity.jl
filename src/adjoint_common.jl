@@ -359,7 +359,7 @@ function adjointdiffcache(
                 (paramjac_config..., zero(y), zero(y))
             end
         end
-        _needs_shadow = !(p isa SciMLBase.NullParameters) &&
+        _needs_shadow = !(p === nothing || p isa SciMLBase.NullParameters) &&
             isscimlstructure(p) && !(p isa AbstractArray)
         _shadow_p = if _needs_shadow
             # `repack` only writes the tunable fields and copies the rest of the
@@ -371,7 +371,7 @@ function adjointdiffcache(
             # disjoint zeroed shadow; `canonicalize(Tunable(), _shadow_p)` still
             # reads back the accumulated tunable gradient.
             Enzyme.make_zero(p)
-        elseif !(p isa SciMLBase.NullParameters) && p isa AbstractArray &&
+        elseif !(p === nothing || p isa SciMLBase.NullParameters) && p isa AbstractArray &&
                 typeof(tunables) !== typeof(zero(tunables))
             # tunables is a view-backed array (e.g. ComponentArray with SubArray data).
             # zero(tunables) returns a dense array of a different concrete type, so
@@ -592,8 +592,9 @@ function adjointdiffcache(
                 pJ .= false
                 J .= false
             else
-                pJ = similar(u0, numindvar * numindvar, numparams)
-                J = similar(u0, numindvar * numindvar, numindvar)
+                numnoiseentries = numindvar * size(prob.noise_rate_prototype)[2]
+                pJ = similar(u0, numnoiseentries, numparams)
+                J = similar(u0, numnoiseentries, numindvar)
                 pJ .= false
                 J .= false
             end
@@ -734,6 +735,11 @@ function get_paramjac_config(
     return paramjac_config
 end
 
+_enzyme_zero_param(::Nothing) = SciMLBase.NullParameters()
+_enzyme_zero_param(p::SciMLBase.NullParameters) = p
+_enzyme_zero_param(p::AbstractArray) = zero(p)
+_enzyme_zero_param(p) = Enzyme.make_zero(p)
+
 function get_paramjac_config(
         autojacvec::EnzymeVJP, p, f, y, _p, _t; numindvar, alg,
         isinplace = nothing,
@@ -746,12 +752,12 @@ function get_paramjac_config(
             autojacvec.chunksize
         end
 
-        paramjac_config = LazyBufferCache(), zero(_p),
+        paramjac_config = LazyBufferCache(), _enzyme_zero_param(_p),
             LazyBufferCache(),
             LazyBufferCache(),
             LazyBufferCache()
     else
-        paramjac_config = zero(y), zero(_p), zero(y), zero(y), zero(y)
+        paramjac_config = zero(y), _enzyme_zero_param(_p), zero(y), zero(y), zero(y)
     end
     return paramjac_config
 end

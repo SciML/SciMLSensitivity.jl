@@ -26,6 +26,16 @@ function lv!(du, u, p, t)
     du[2] = -p[3] * u[2] + p[4] * u[1] * u[2]
     return nothing
 end
+
+struct _TwoMatRHS
+    A::Matrix{Float64}
+    B::Matrix{Float64}
+end
+function (f::_TwoMatRHS)(du, u, p, t)
+    mul!(du, f.A, u, p[1], 0.0)
+    mul!(du, f.B, u, p[2], 1.0)
+    return nothing
+end
 dgdu(out, u, p, t, i) = (out .= 1.0)
 
 fwdsol(T) = solve(
@@ -114,5 +124,43 @@ end
         surv_static, finite_static = sentinel_survives(EnzymeVJP())
         @test !surv_static  # static mode keeps Duplicated(p, shadow)
         @test finite_static
+    end
+
+    @testset "stateful callable with repeated mutable field types (deduplicate = Val(false))" begin
+        # A callable holding two `Matrix{Float64}` fields (like `AddedOperator`
+        # or a multi-layer closure) triggers `_can_alias_mutable` under the
+        # default `remake_zero!`; passing `deduplicate = Val(false)` keeps both
+        # `vec_pjac!` and `vecjacobian!` allocation-free while producing the
+        # right gradient.
+        rhs = _TwoMatRHS([-0.4 0.2; -0.1 -0.3], [0.0 0.5; -0.5 0.0])
+        u0 = [1.0, -0.5]
+        p = [0.7, 1.3]
+        prob = ODEProblem(rhs, u0, (0.0, 2.0), p)
+        sol = solve(prob, Tsit5(); abstol = 1.0e-10, reltol = 1.0e-10, dense = true)
+        sa = GaussAdjoint(autojacvec = EnzymeVJP())
+        S_p = SciMLSensitivity.GaussIntegrand(sol, sa, collect(sol.t), nothing)
+        adj_prob, _, _ = SciMLSensitivity.ODEAdjointProblem(
+            sol, sa, Tsit5(), S_p, nothing, collect(range(0.0, 2.0, length = 11)), dgdu
+        )
+        S_u = adj_prob.f.f
+        out = zeros(2); dλ = zeros(2); λ = [1.0, 2.0]; y = copy(sol.u[end]); t = sol.t[end]
+
+        SciMLSensitivity.vec_pjac!(out, λ, y, t, S_p)
+        @test out ≈ [dot(λ, rhs.A * y), dot(λ, rhs.B * y)] rtol = 1.0e-12
+        SciMLSensitivity.vecjacobian!(dλ, y, λ, p, t, S_u)
+        @test dλ ≈ (p[1] * rhs.A' + p[2] * rhs.B') * λ rtol = 1.0e-12
+
+        if coverage_on
+            @info "coverage active — skipping stateful callable allocation check"
+        else
+            SciMLSensitivity.vec_pjac!(out, λ, y, t, S_p)
+            SciMLSensitivity.vecjacobian!(dλ, y, λ, p, t, S_u)
+            a_p = minimum(@allocated(SciMLSensitivity.vec_pjac!(out, λ, y, t, S_p)) for _ in 1:5)
+            a_u = minimum(
+                @allocated(SciMLSensitivity.vecjacobian!(dλ, y, λ, p, t, S_u)) for _ in 1:5
+            )
+            @test a_p == 0
+            @test a_u == 0
+        end
     end
 end

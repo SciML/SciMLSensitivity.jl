@@ -35,6 +35,11 @@ run_tests(;
                 @time @safetestset "Concrete Solve Derivatives" include("Core9/concrete_solve_derivatives.jl")
             end
         end,
+        "Core14" => function ()
+            return @testset "Core 14" begin
+                @time @safetestset "Mooncake HVP" include("Core14/mooncake_hvp.jl")
+            end
+        end,
         "Core10" => function ()
             return @testset "Core 10" begin
                 @time @safetestset "Prob Kwargs" include("Core10/prob_kwargs.jl")
@@ -54,7 +59,6 @@ run_tests(;
             return @testset "Core 2" begin
                 @time @safetestset "Literal Adjoint" include("Core2/literal_adjoint.jl")
                 @time @safetestset "ForwardDiff Chunking Adjoints" include("Core2/forward_chunking.jl")
-                @time @safetestset "Stiff Adjoints" include("Core2/stiff_adjoints.jl")
                 @time @safetestset "Scalar u0" include("Core2/scalar_u.jl")
                 @time @safetestset "Error Messages" include("Core2/error_messages.jl")
                 @time @safetestset "Autodiff Events" include("Core2/autodiff_events.jl")
@@ -69,6 +73,7 @@ run_tests(;
                 @time @safetestset "Default DiffEq Alg" include("Core3/default_alg_diff.jl")
                 @time @safetestset "DAEProblem Adjoint Sensitivity" include("Core3/dae_adjoint.jl")
                 @time @safetestset "automatic sensealg choice" include("Core3/automatic_sensealg_choice.jl")
+                @time @safetestset "automatic VJP regressions" include("Core3/automatic_vjp_regressions.jl")
                 @time @safetestset "GaussAdjoint ZygoteVJP In-Place" include("Core3/gauss_zygote_inplace.jl")
                 @time @safetestset "Adjoint Allocation Regression" include("Core3/allocation_regression.jl")
                 @time @safetestset "SensitivityFunction developer interface" include("Core3/sensitivity_interface.jl")
@@ -120,6 +125,7 @@ run_tests(;
                 @time @safetestset "Continuous and discrete costs" include("Core7/mixed_costs.jl")
                 @time @safetestset "Fully Out of Place adjoint sensitivity" include("Core7/adjoint_oop.jl")
                 @time @safetestset "Differentiate LazyBuffer with ReverseDiff" include("Core7/lazybuffer.jl")
+                @time @safetestset "Out of Place EnzymeVJP Adjoints" include("Core7/enzyme_oop_adjoints.jl")
                 # Core 7 was split off from Core 3 due to leaks in the testsets described here https://github.com/SciML/SciMLSensitivity.jl/pull/1024
             end
         end,
@@ -144,9 +150,18 @@ run_tests(;
             return @testset "Core 13" begin
                 @time @safetestset "Observed parameter cotangent" include("Core13/observed_parameter.jl")
                 @time @safetestset "Nonlinear observed parameter cotangent" include("Core13/nonlinear_observed_parameter.jl")
-                @time @safetestset "MTK Events Adjoint" include("Core13/mtk_events.jl")
                 @time @safetestset "SCCNonlinearProblem" include("Core13/scc_nonlinearsolve.jl")
                 @time @safetestset "EnzymeVJP Repeated Adjoint" include("Core13/enzyme_vjp_repeated_adjoint.jl")
+            end
+        end,
+        "Core15" => function ()
+            return @testset "Core 15" begin
+                @time @safetestset "Stiff Adjoints" include("Core15/stiff_adjoints.jl")
+            end
+        end,
+        "Core16" => function ()
+            return @testset "Core 16" begin
+                @time @safetestset "MTK Events Adjoint" include("Core16/mtk_events.jl")
             end
         end,
         "SDE1" => function ()
@@ -206,7 +221,8 @@ run_tests(;
     end,
     all = [
         "Core1", "Core2", "Core3", "Core4", "Core5", "Core6", "Core7", "Core8",
-        "Core9", "Core10", "Core11", "Core12", "Core13", "SDE1", "SDE2", "SDE3",
+        "Core9", "Core10", "Core11", "Core12", "Core13", "Core14", "Core15", "Core16",
+        "SDE1", "SDE2", "SDE3",
     ],
-    umbrellas = Dict("Downstream" => ["Core1", "Core9", "Core10", "Core3", "Core11"]),
+    umbrellas = Dict("Downstream" => ["Core1", "Core9", "Core14", "Core10", "Core3", "Core11"]),
 )

@@ -744,6 +744,26 @@ end
             @test_skip false  # enzyme_gradient2 with ZygoteVJP is not supported
         end
     end
+
+    # The same path for an in-place function, with a Jacobian that is not symmetric
+    @testset "in-place, iterative solver" begin
+        function upwind!(du, u, p)
+            du[1] = p[1] * (1 - u[1]) - p[2] * u[1]^2
+            for i in 2:length(u)
+                du[i] = p[1] * (u[i - 1] - u[i]) - p[2] * u[i]^2
+            end
+            return nothing
+        end
+        p = [2.0, 1.0]
+        prob = NonlinearProblem(upwind!, ones(60), p)
+        function upwind_loss(p; kwargs...)
+            return sum(abs2, solve(remake(prob; p), NewtonRaphson(); abstol = 1.0e-12, kwargs...).u)
+        end
+        ref = ForwardDiff.gradient(upwind_loss, p)
+        @test compute_gradient(upwind_loss, p) ≈ ref rtol = 1.0e-6
+        sensealg = SteadyStateAdjoint(autojacvec = ReverseDiffVJP())
+        @test compute_gradient(p -> upwind_loss(p; sensealg), p) ≈ ref rtol = 1.0e-6
+    end
 end
 
 # Continuous sensitivity tools test uses callbacks with ODEProblems that have complex
