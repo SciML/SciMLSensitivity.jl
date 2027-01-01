@@ -395,6 +395,13 @@ function adjoint_sensitivities(
         end
     end
 
+    # The checkpoint re-solves inherit `prob.kwargs` and need every step saved
+    if haskey(sol.prob.kwargs, :save_everystep)
+        @reset sol.prob.kwargs = Base.structdiff(
+            values(sol.prob.kwargs), NamedTuple{(:save_everystep,)}
+        )
+    end
+
     prob = sol.prob
     if isscimlstructure(sol.prob.p)
         tunables, repack, aliases = canonicalize(Tunable(), p)
