@@ -1820,3 +1820,68 @@ end
         @test ForwardDiff.derivative(first_derivative, t) == zero(z)
     end
 end
+
+@testset "Mutating Enzyme time VJP reuses supplied cotangent" begin
+    # Diagonal RHS f_i = -p_i u_i^2 + t u_i with cotangent λ = 1, so
+    # f_u = -2 p_i u_i + t and f_p = -u_i^2. For dual inputs with state
+    # partial up and time partial 1, the mixed (time) partials are
+    # d/du0 of the partial coefficient and d/dp of the partial coefficient.
+    f_time_alloc!(du, u, p, t) = (du .= -p .* u .^ 2 .+ t .* u; nothing)
+    dgdu_time_alloc!(out, u, p, t, i) = (out .= 2 .* u; nothing)
+    n_alloc = 1024
+    p_alloc = collect(range(0.5, 1.5; length = n_alloc))
+    u0_alloc = collect(range(0.5, 1.0; length = n_alloc))
+    sol_alloc = solve(
+        ODEProblem(f_time_alloc!, u0_alloc, (0.0, 0.5), p_alloc), Rodas4();
+        abstol = 1.0e-8, reltol = 1.0e-8
+    )
+    sensealg_alloc = InterpolatingAdjoint(; checkpointing = true, autojacvec = EnzymeVJP())
+    adj_alloc = ODEAdjointProblem(
+        sol_alloc, sensealg_alloc, Rodas4(), 0.0:0.1:0.5, dgdu_time_alloc!
+    )
+    td_alloc = ForwardDiff.Dual{:time}(0.35, 1.0)
+    up_alloc = p_alloc .* u0_alloc
+    y_alloc = ForwardDiff.Dual{:time}.(u0_alloc, up_alloc)
+    dλ_dest = similar(y_alloc)
+    dgrad_dest = similar(y_alloc)
+    ret_alloc = SciMLSensitivity._enzyme_mixed_dual_vecjacobian!(
+        dλ_dest, y_alloc, ones(n_alloc), p_alloc, td_alloc, adj_alloc.f.f,
+        sensealg_alloc.autojacvec, dgrad_dest, nothing, nothing
+    )
+    @test ret_alloc === dλ_dest
+    @test ForwardDiff.value.(dλ_dest) ≈ -2 .* p_alloc .* u0_alloc .+ 0.35 rtol = 1.0e-12
+    @test ForwardDiff.partials.(dλ_dest, 1) ≈ -2 .* p_alloc .* up_alloc .+ 1.0 rtol = 1.0e-12
+    @test ForwardDiff.value.(dgrad_dest) ≈ -u0_alloc .^ 2 rtol = 1.0e-12
+    @test ForwardDiff.partials.(dgrad_dest, 1) ≈ -2 .* u0_alloc .* up_alloc rtol = 1.0e-12
+
+    # The out-of-place form (no destination) still allocates and returns a
+    # fresh cotangent with the same values.
+    ret_oop_alloc = SciMLSensitivity._enzyme_mixed_dual_vecjacobian!(
+        nothing, y_alloc, ones(n_alloc), p_alloc, td_alloc, adj_alloc.f.f,
+        sensealg_alloc.autojacvec, dgrad_dest, nothing, nothing
+    )
+    @test ret_oop_alloc !== dλ_dest
+    @test ret_oop_alloc == dλ_dest
+
+    if Base.JLOptions().code_coverage != 0
+        @info "coverage active — skipping mutating Enzyme time VJP allocation check"
+    else
+        # Both forms are warmed above. The only difference between them is
+        # that the mutating form must not pack a discarded dual cotangent,
+        # a Vector{ForwardDiff.Dual} of length n_alloc.
+        dgrad_oop_alloc = similar(y_alloc)
+        alloc_mut = minimum(
+            @allocated SciMLSensitivity._enzyme_mixed_dual_vecjacobian!(
+                dλ_dest, y_alloc, ones(n_alloc), p_alloc, td_alloc, adj_alloc.f.f,
+                sensealg_alloc.autojacvec, dgrad_dest, nothing, nothing
+            ) for _ in 1:5
+        )
+        alloc_oop = minimum(
+            @allocated SciMLSensitivity._enzyme_mixed_dual_vecjacobian!(
+                nothing, y_alloc, ones(n_alloc), p_alloc, td_alloc, adj_alloc.f.f,
+                sensealg_alloc.autojacvec, dgrad_oop_alloc, nothing, nothing
+            ) for _ in 1:5
+        )
+        @test alloc_mut + sizeof(td_alloc) * n_alloc <= alloc_oop
+    end
+end
