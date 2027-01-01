@@ -543,7 +543,9 @@ function dae_vec_pjac!(out, λ, y, t, S)
     sol(dy, t, Val{1})
 
     if sensealg.autojacvec isa ReverseDiffVJP
-        tape = paramjac_config
+        # Re-trace for `compile=false` (see quadrature_adjoint.jl).
+        tape = compile_tape(sensealg.autojacvec) ? paramjac_config :
+            dae_residual_tape(f, isinplace, dy, y, tunables, repack, t)
         tdu, tu, tp, tt = ReverseDiff.input_hook(tape)
         output = ReverseDiff.output_hook(tape)
         ReverseDiff.unseed!(tdu)
@@ -620,22 +622,29 @@ function _enzyme_dae_vecpjac_dot(f, repack, du, y, tunables, t, λ)
     return dot(vec(f(du, y, repack(tunables), t)), vec(λ))
 end
 
+# ReverseDiff tape of the DAE residual for the Quadrature/Gauss integrands.
+function dae_residual_tape(f, isinplace, dy, y, tunables, repack, t)
+    return if isinplace
+        ReverseDiff.GradientTape((dy, y, tunables, [t])) do du, u, tunables, t
+            res = similar(tunables, size(u))
+            res .= false
+            f(res, du, u, repack(tunables), first(t))
+            return vec(res)
+        end
+    else
+        ReverseDiff.GradientTape((dy, y, tunables, [t])) do du, u, tunables, t
+            vec(f(du, u, repack(tunables), first(t)))
+        end
+    end
+end
+
 # Builds the parameter-vjp configuration for the Quadrature/Gauss integrands over
 # a DAE residual. Returns (pf, pJ, paramjac_config).
 function dae_integrand_paramjac_config(sensealg, prob, unwrappedf, y, dy, tunables, repack, T)
     return if sensealg.autojacvec isa ReverseDiffVJP
-        tape = if DiffEqBase.isinplace(prob)
-            ReverseDiff.GradientTape((dy, y, tunables, [T])) do du, u, tunables, t
-                res = similar(tunables, size(u))
-                res .= false
-                unwrappedf(res, du, u, repack(tunables), first(t))
-                return vec(res)
-            end
-        else
-            ReverseDiff.GradientTape((dy, y, tunables, [T])) do du, u, tunables, t
-                vec(unwrappedf(du, u, repack(tunables), first(t)))
-            end
-        end
+        tape = dae_residual_tape(
+            unwrappedf, DiffEqBase.isinplace(prob), dy, y, tunables, repack, T
+        )
         paramjac_config = compile_tape(sensealg.autojacvec) ? ReverseDiff.compile(tape) :
             tape
         nothing, nothing, paramjac_config
