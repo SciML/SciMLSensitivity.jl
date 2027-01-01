@@ -1766,14 +1766,15 @@ end
         time_partial = ForwardDiff.derivative(time -> rhs(adj, p, time), t)
         @test time_partial ≈ expected rtol = 1.0e-5
 
-        td = ForwardDiff.Dual{:time}(t, 1.0)
+        td = ForwardDiff.Dual{:time}(0.35, 1.0)
         q = reverse(p)
         original = rhs(adj, p, td)
-        changed = rhs(adj, q, ForwardDiff.Dual{:time}(0.35, 1.0))
+        changed = rhs(adj, q, td)
         replayed_u = u0 .* exp.(p .* 0.35)
         @test ForwardDiff.value.(changed) ≈ vcat(-q, -replayed_u) rtol = 1.0e-5
         @test ForwardDiff.partials.(changed, 1) ≈ vcat(zero(u0), -p .* replayed_u) rtol = 1.0e-5
         @test rhs(adj, p, td) == original
+        @test ForwardDiff.derivative(time -> rhs(adj, p, time), t) ≈ expected rtol = 1.0e-5
         @test p == [1.1, 1.2, 1.3] && q == [1.3, 1.2, 1.1] && all(isone, z)
 
         y = ForwardDiff.Dual{:time}.(u0, p .* u0)
