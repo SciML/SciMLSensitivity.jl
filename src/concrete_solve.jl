@@ -19,6 +19,7 @@ const ConcreteNonlinearProblem = Union{
 }
 
 const have_not_warned_vjp = Ref(true)
+const have_not_warned_reversediff_vjp = Ref(true)
 const STACKTRACE_WITH_VJPWARN = Ref(false)
 
 
@@ -140,11 +141,11 @@ function inplace_vjp(prob, u0, p, verbose, repack)
         end
         ReverseDiffVJP(compile)
     catch e
-        if _verbose
+        if _verbose && have_not_warned_reversediff_vjp[]
             @warn "Potential performance improvement omitted. ReverseDiffVJP tried and failed in the automated AD choice algorithm. To show the stack trace, set SciMLSensitivity.STACKTRACE_WITH_VJPWARN[] = true. To turn off this printing, add `verbose = false` to the `solve` call.\n"
             STACKTRACE_WITH_VJPWARN[] && showerror(stderr, e)
             println()
-            have_not_warned_vjp[] = false
+            have_not_warned_reversediff_vjp[] = false
         end
         false
     end
@@ -197,11 +198,11 @@ function inplace_vjp(prob::SciMLBase.AbstractDAEProblem, u0, p, verbose, repack)
         end
         ReverseDiffVJP(compile)
     catch e
-        if _verbose
+        if _verbose && have_not_warned_reversediff_vjp[]
             @warn "Potential performance improvement omitted. ReverseDiffVJP tried and failed in the automated AD choice algorithm. To show the stack trace, set SciMLSensitivity.STACKTRACE_WITH_VJPWARN[] = true. To turn off this printing, add `verbose = false` to the `solve` call.\n"
             STACKTRACE_WITH_VJPWARN[] && showerror(stderr, e)
             println()
-            have_not_warned_vjp[] = false
+            have_not_warned_reversediff_vjp[] = false
         end
         false
     end
