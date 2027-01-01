@@ -4,6 +4,7 @@ using OrdinaryDiffEqNonlinearSolve: NLAnderson, BrownFullBasicInit
 using OrdinaryDiffEqSDIRK: Kvaerno5
 using OrdinaryDiffEqRosenbrock: Rodas4
 using Test
+import Enzyme
 
 function fb(du, u, p, t)
     du[1] = dx = p[1] * u[1] - p[2] * u[1] * u[2] * t
@@ -1747,18 +1748,74 @@ end
     times = 0.0:0.1:1.0
     prob = ODEProblem(f!, u0, (0.0, 1.0), p)
     sol = solve(prob, Rodas4(); saveat = times, abstol = 1.0e-5, reltol = 1.0e-5)
-    sensealg = InterpolatingAdjoint(; checkpointing = true, autojacvec = EnzymeVJP())
     dgdu!(out, u, p, t, i) = (out .= 2 .* u; nothing)
-    adj = ODEAdjointProblem(
-        sol, sensealg, Rodas4(), times, dgdu!; abstol = 1.0e-5, reltol = 1.0e-5
-    )
     z = ones(2 * length(u0))
     t = 0.95
-    time_partial = ForwardDiff.derivative(t) do time
+    function rhs(adj, p, time)
         dz = similar(z, typeof(time))
         adj.f(dz, z, p, time)
         return dz
     end
+
     expected = vcat(zero(u0), -p .* u0 .* exp.(p .* t))
-    @test time_partial ≈ expected rtol = 1.0e-5
+    @testset "Exponential solution with $mode" for mode in (Enzyme.Reverse, Enzyme.ReverseWithPrimal)
+        sensealg = InterpolatingAdjoint(; checkpointing = true, autojacvec = EnzymeVJP(; mode))
+        adj = ODEAdjointProblem(
+            sol, sensealg, Rodas4(), times, dgdu!; abstol = 1.0e-5, reltol = 1.0e-5
+        )
+        time_partial = ForwardDiff.derivative(time -> rhs(adj, p, time), t)
+        @test time_partial ≈ expected rtol = 1.0e-5
+
+        td = ForwardDiff.Dual{:time}(t, 1.0)
+        q = reverse(p)
+        original = rhs(adj, p, td)
+        changed = rhs(adj, q, ForwardDiff.Dual{:time}(0.35, 1.0))
+        replayed_u = u0 .* exp.(p .* 0.35)
+        @test ForwardDiff.value.(changed) ≈ vcat(-q, -replayed_u) rtol = 1.0e-5
+        @test ForwardDiff.partials.(changed, 1) ≈ vcat(zero(u0), -p .* replayed_u) rtol = 1.0e-5
+        @test rhs(adj, p, td) == original
+        @test p == [1.1, 1.2, 1.3] && q == [1.3, 1.2, 1.1] && all(isone, z)
+
+        y = ForwardDiff.Dual{:time}.(u0, p .* u0)
+        du = @inferred SciMLSensitivity._enzyme_mixed_dual_vecjacobian!(
+            nothing, y, ones(length(u0)), p, td, adj.f.f, sensealg.autojacvec,
+            similar(y), nothing, nothing
+        )
+        @test du isa Vector{typeof(td)}
+        @test ForwardDiff.value.(du) == p
+    end
+
+    only32!(du, u, p::Vector{Float32}, t) = (du .= 0.5 .* u; nothing)
+    overloaded!(du, u, p::Vector{Float32}, t) = only32!(du, u, p, t)
+    overloaded!(du, u, p::Vector{Float64}, t) = (du .= t .* u; nothing)
+    constant!(du, u, p, t) = (du .= 0.5 .* u; nothing)
+
+    @testset "Float32 parameters with $model" for model in (only32!, overloaded!)
+        p32 = Float32[1.1, 1.2, 1.3]
+        prob32 = ODEProblem(model, u0, (0.0, 1.0), p32)
+        sol32 = solve(prob32, Rodas4(); saveat = times, abstol = 1.0e-9, reltol = 1.0e-9)
+        sensealg = InterpolatingAdjoint(; checkpointing = true, autojacvec = EnzymeVJP())
+        adj = ODEAdjointProblem(sol32, sensealg, Rodas4(), times, dgdu!)
+        plain = rhs(adj, p32, t)
+        @test plain == vcat(fill(-0.5, length(u0)), zero(u0))
+        dual = rhs(adj, p32, ForwardDiff.Dual{:time}(t, 1.0))
+        @test ForwardDiff.value.(dual) == plain
+        @test all(iszero, ForwardDiff.partials.(dual, 1))
+        if model === overloaded!
+            du0, _ = adjoint_sensitivities(
+                sol32, Rodas4(); sensealg, t = times, dgdu_discrete = dgdu!,
+                abstol = 1.0e-9, reltol = 1.0e-9
+            )
+            @test du0 ≈ 2 .* u0 .* sum(exp, times) rtol = 1.0e-7
+        end
+    end
+
+    constant_sol = solve(ODEProblem(constant!, u0, (0.0, 1.0), p), Rodas4(); saveat = times)
+    @testset "Zero time derivatives with $mode" for mode in (Enzyme.Reverse, Enzyme.ReverseWithPrimal)
+        sensealg = InterpolatingAdjoint(; checkpointing = true, autojacvec = EnzymeVJP(; mode))
+        adj = ODEAdjointProblem(constant_sol, sensealg, Rodas4(), times, dgdu!)
+        first_derivative(time) = ForwardDiff.derivative(s -> rhs(adj, p, s), time)
+        @test first_derivative(t) == zero(z)
+        @test ForwardDiff.derivative(first_derivative, t) == zero(z)
+    end
 end
