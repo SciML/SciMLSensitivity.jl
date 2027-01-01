@@ -173,6 +173,7 @@ run_tests(;
         "SDE2" => function ()
             return @testset "SDE 2" begin
                 @time @safetestset "SDE Non-Diagonal Noise" include("SDE2/sde_nondiag_stratonovich.jl")
+                @time @safetestset "Failed reverse SDE solve" include("SDE2/sde_adjoint_failure.jl")
             end
         end,
         "SDE3" => function ()
