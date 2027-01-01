@@ -240,7 +240,8 @@ function jacobianvec!(
         f(buffer1, x)
         T = eltype(x)
         # Should it be min? max? mean?
-        ϵ = sqrt(eps(real(T))) * max(one(real(T)), abs(norm(x)))
+        ϵ = sqrt(eps(real(T))) *
+            max(one(real(T)), norm(Iterators.map(ForwardDiff.value, x)))
         @. x += ϵ * v
         f(buffer2, x)
         @. x -= ϵ * v
