@@ -17,7 +17,9 @@
 # instrumentation, so they are skipped when coverage is active. 3 is a
 # behavioral check and always runs.
 using SciMLSensitivity, OrdinaryDiffEq, LinearAlgebra, Test
+using OrdinaryDiffEqRosenbrock: Rodas4
 using Enzyme
+using ForwardDiff
 
 coverage_on = Base.JLOptions().code_coverage != 0
 
@@ -25,6 +27,120 @@ function lv!(du, u, p, t)
     du[1] = p[1] * u[1] - p[2] * u[1] * u[2]
     du[2] = -p[3] * u[2] + p[4] * u[1] * u[2]
     return nothing
+end
+
+function mixed_time_allocations(mode, n)
+    f!(du, u, p, t) = (du .= (p[1] + t) .* u; nothing)
+    u0 = fill(0.5, n)
+    p = [0.2]
+    times = 0.0:0.1:1.0
+    tol = (; abstol = 1.0e-11, reltol = 1.0e-11)
+    sol = solve(ODEProblem(f!, u0, (0.0, 1.0), p), Tsit5(); saveat = times, dense = false, tol...)
+    vjp = EnzymeVJP(; mode)
+    sensealg = InterpolatingAdjoint(; checkpointing = true, autojacvec = vjp)
+    dgdu!(out, u, p, t, i) = (out .= 2 .* u; nothing)
+    adj = ODEAdjointProblem(sol, sensealg, Rodas4(), times, dgdu!; tol...)
+    S = adj.f.f
+    t = 0.95
+    dual = ForwardDiff.Dual{:time}
+    td = dual(t, 1.0)
+    z = ones(n + 1)
+    dz = similar(z, typeof(td))
+    dλ, dgrad = @view(dz[1:n]), @view(dz[(n + 1):end])
+    λ = @view z[1:n]
+    u = u0 .* exp(p[1] * t + t^2 / 2)
+    y = dual.(u, (p[1] + t) .* u)
+    dλ_expected = fill(dual(p[1] + t, 1.0), n)
+    dgrad_expected = [dual(sum(u), (p[1] + t) * sum(u))]
+
+    vjp!() = SciMLSensitivity._enzyme_mixed_dual_vecjacobian!(
+        dλ, y, λ, p, td, S, vjp, dgrad, nothing, nothing
+    )
+    @test (@inferred vjp!()) === dλ
+    @test dλ == dλ_expected
+    @test ForwardDiff.value.(dgrad) ≈ ForwardDiff.value.(dgrad_expected)
+    @test ForwardDiff.partials.(dgrad, 1) ≈ ForwardDiff.partials.(dgrad_expected, 1)
+
+    # Keep the interpolation in the warmed RHS measurement.
+    allocations = fetch(
+        @async begin
+            vjp!()
+            direct_bytes = @allocated vjp!()
+            adj.f(dz, z, p, td)
+            return direct_bytes, @allocated(adj.f(dz, z, p, td))
+        end
+    )
+    @test dλ == -dλ_expected
+    # The saved forward state and the checkpoint interpolant both have solver error.
+    @test ForwardDiff.value.(dgrad) ≈ -ForwardDiff.value.(dgrad_expected) rtol = 1.0e-5
+    @test ForwardDiff.partials.(dgrad, 1) ≈ -ForwardDiff.partials.(dgrad_expected, 1) rtol = 1.0e-5
+
+    dual_seed = fill(dual(1.0, 0.5), n)
+    allocating = SciMLSensitivity._enzyme_mixed_dual_vecjacobian!(
+        nothing, y, dual_seed, p, td, S, vjp, dgrad, nothing, nothing
+    )
+    # Alias the supplied destination with the seed and leave the allocating result live.
+    p[1] = 0.4
+    @test SciMLSensitivity._enzyme_mixed_dual_vecjacobian!(
+        dual_seed, y, dual_seed, p, td, S, vjp, dgrad, nothing, nothing
+    ) === dual_seed
+    @test allocating !== dual_seed
+    @test allocating == fill(dual(0.2 + t, 1.0 + 0.5 * (0.2 + t)), n)
+    @test dual_seed == fill(dual(p[1] + t, 1.0 + 0.5 * (p[1] + t)), n)
+    @test ForwardDiff.value.(dgrad) ≈ [sum(u)]
+    @test ForwardDiff.partials.(dgrad, 1) ≈ [(0.5 + 0.2 + t) * sum(u)]
+    @test y == dual.(u, (0.2 + t) .* u)
+    @test p == [0.4]
+    return allocations
+end
+
+@testset "Warmed mixed-dual Enzyme adjoint with supplied cotangents" begin
+    n = 4096
+    for mode in (Enzyme.Reverse, Enzyme.ReverseWithPrimal)
+        direct_bytes, rhs_bytes = mixed_time_allocations(mode, n)
+        @test direct_bytes <= n * sizeof(Float64)
+        @test rhs_bytes <= n * sizeof(ForwardDiff.Dual{:time, Float64, 1}) + 4096
+    end
+end
+
+@testset "Enzyme adjoint cache reuse and mixed-dual fallback" begin
+    f!(du, u, p, t) = (du .= (p .+ t) .* u; nothing)
+    dgdu!(out, u, p, t, i) = (out .= 2 .* u; nothing)
+    u, p, λ = [1.0, 2.0], [0.5, -0.25], [1.0, -2.0]
+    sol = solve(ODEProblem(f!, u, (0.0, 1.0), p), Tsit5())
+    vjp = EnzymeVJP()
+    sensealg = InterpolatingAdjoint(; autojacvec = vjp)
+    S = ODEAdjointProblem(sol, sensealg, Rodas4(), [1.0], dgdu!).f.f
+    t = 0.25
+    dual = ForwardDiff.Dual{:time}
+    td = dual(t, 1.0)
+    y = dual.(u, [0.5, 1.5])
+
+    # Equal state and parameter lengths reuse the real scratch across paths.
+    for (time, state, params) in (
+            (t, u, [0.5, -0.25]), (td, y, [0.75, 0.25]), (t, u, [-0.5, 1.0]),
+        )
+        copyto!(p, params)
+        dλ, dgrad = similar(state), similar(state)
+        SciMLSensitivity.vecjacobian!(dλ, state, λ, p, time, S; dgrad)
+        @test dλ == (params .+ time) .* λ
+        @test dgrad == state .* λ
+        @test p == params
+    end
+    @test u == [1.0, 2.0]
+    @test y == dual.([1.0, 2.0], [0.5, 1.5])
+    @test λ == [1.0, -2.0]
+
+    # Two time directions use the coefficient-wise fallback.
+    td_wide = dual(t, 1.0, -2.0)
+    y_wide = dual.(u, [0.5, 1.5], [2.0, -1.0])
+    λ_wide = dual.(λ, [-0.5, 0.5], [2.0, -0.5])
+    dλ, dgrad = similar(y_wide), similar(y_wide)
+    @test SciMLSensitivity._enzyme_mixed_dual_vecjacobian!(
+        dλ, y_wide, λ_wide, p, td_wide, S, vjp, dgrad, nothing, nothing
+    ) === dλ
+    @test dλ == (p .+ td_wide) .* λ_wide
+    @test dgrad == y_wide .* λ_wide
 end
 
 struct _TwoMatRHS
