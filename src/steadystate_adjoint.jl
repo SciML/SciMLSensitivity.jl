@@ -66,7 +66,9 @@ end
     needs_jac = ifelse(
         has_adjoint(f), false,
         ifelse(
-            sensealg.linsolve === nothing, isnothing(u0) || length(u0) ≤ 50,
+            # Without reverse mode one vjp costs as much as the whole Jacobian
+            sensealg.linsolve === nothing,
+            isnothing(u0) || length(u0) ≤ 50 || sensealg.autojacvec isa Bool,
             __needs_concrete_A(sensealg.linsolve)
         )
     )
