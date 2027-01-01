@@ -711,6 +711,13 @@ function SciMLBase._concrete_solve_adjoint(
     throw(AdjointSteadyProblemPairingError(prob, sensealg))
 end
 
+# Enzyme reverses the real fields of a dual. The one-lane VJP uses the
+# dual algebra pairing instead, which swaps the value and partial coordinates.
+@inline function _transpose_enzyme_dual_cotangent(x::ForwardDiff.Dual{Tag, V, 1}) where {Tag, V}
+    return ForwardDiff.Dual{Tag}(ForwardDiff.partials(x, 1), ForwardDiff.value(x))
+end
+@inline _transpose_enzyme_dual_cotangent(x::AbstractArray) = map(_transpose_enzyme_dual_cotangent, x)
+
 function SciMLBase._concrete_solve_adjoint(
         prob::Union{
             SciMLBase.AbstractODEProblem,
@@ -971,9 +978,28 @@ function SciMLBase._concrete_solve_adjoint(
 
     _save_idxs = save_idxs === nothing ? Colon() : save_idxs
 
+    convert_enzyme_cotangent = if originator isa SciMLBase.EnzymeOriginator &&
+            prob isa ODEProblem && !isinplace(prob) &&
+            sensealg isa InterpolatingAdjoint && sensealg.autojacvec isa EnzymeVJP &&
+            p isa AbstractArray{<:ForwardDiff.Dual}
+        D = eltype(p)
+        _check_enzyme_dual(D, D)
+        ForwardDiff.npartials(D) == 1 ||
+            throw(ArgumentError(lazy"Enzyme reverse through this out-of-place solve requires a single ForwardDiff direction."))
+        init_vjp.mode === :du0_seeded &&
+            throw(ArgumentError(lazy"Enzyme reverse of a dual-parameter solve with a differentiated initialization map is unsupported."))
+        _transpose_enzyme_dual_cotangent
+    else
+        nothing
+    end
+
     function adjoint_sensitivity_backpass(Δ)
         Δ = Δ isa AbstractThunk ? unthunk(Δ) : Δ
-        Δu = Δ isa Union{Tangent, NamedTuple} ? unthunk.(tangent_field(Δ, :u)) : Δ
+        Δu = if convert_enzyme_cotangent !== nothing
+            VectorOfArray(map(convert_enzyme_cotangent, state_values(Δ)))
+        else
+            Δ isa Union{Tangent, NamedTuple} ? unthunk.(tangent_field(Δ, :u)) : Δ
+        end
         Δt = unthunk(tangent_field(Δ, :t))
         # Saved time points that coincide with an event time move with the
         # event time under parameter perturbation; the event correction in
@@ -1330,6 +1356,12 @@ function SciMLBase._concrete_solve_adjoint(
             # `MTKParameters`) and errors.
             dp_tan = repack_adjoint(dp)[1]
             _accum_initials_cotangent(p, igs_initials, dp_tan)
+        end
+
+        if convert_enzyme_cotangent !== nothing
+            du0_out = eltype(u0) <: ForwardDiff.Dual ?
+                convert_enzyme_cotangent(du0_out) : _dual_part(du0_out, 1)
+            dp_tangent = convert_enzyme_cotangent(dp_tangent)
         end
 
         return if originator isa SciMLBase.TrackerOriginator ||
@@ -2393,8 +2425,6 @@ function SciMLBase._concrete_solve_adjoint(
             end
             return reshape(tmp, size(sol))
         end
-        #adapt(typeof(u0),arr)
-        return sol
     end
 
     out, pullback = Tracker.forward(tracker_adjoint_forwardpass, u0, tunables)

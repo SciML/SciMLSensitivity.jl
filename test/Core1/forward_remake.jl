@@ -17,7 +17,6 @@ prob = ODEForwardSensitivityProblem(fiip, u0, (0.0, 10.0), p, saveat = 0:10)
 sol = solve(prob, Tsit5())
 u0_dist = [Uniform(0.9, 1.1), 1.0]
 p_dist = [1.5, truncated(Normal(1.5, 0.1), 1.1, 1.9), 3.0, 1.0]
-u0_dist_extended = vcat(u0_dist, zeros(length(p) * length(u0)))
 
 function fiip_expe_SciML_forw_sen_SciML()
     prob = ODEForwardSensitivityProblem(fiip, u0, (0.0, 10.0), p, saveat = 0:10)

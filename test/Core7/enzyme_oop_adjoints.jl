@@ -1,5 +1,8 @@
 using SciMLSensitivity, OrdinaryDiffEq, NonlinearSolve, SteadyStateDiffEq
 using OrdinaryDiffEqSDIRK: ImplicitEuler
+using OrdinaryDiffEqRosenbrock: Rodas5
+using OrdinaryDiffEqStabilizedRK: ROCK4
+using ComponentArrays: ComponentArray, getaxes, getdata
 using OrdinaryDiffEqBDF: DFBDF
 using Enzyme, Zygote, ForwardDiff, LinearSolve, SparseArrays, RecursiveArrayTools
 using Functors: @functor
@@ -235,5 +238,122 @@ end
         end[1]
         @test g1 ≈ -2 .* (u0 .^ 2) .* exp.(-2 .* p1) rtol = 1.0e-6 atol = 1.0e-8
         @test g2 ≈ -2 .* (u0 .^ 2) .* exp.(-2 .* p2) rtol = 1.0e-6 atol = 1.0e-8
+    end
+end
+
+@testset "EnzymeVJP with dual ComponentArray parameters" begin
+    f(u, p, t) = [-p.layer.a^2 * u[1]^2 + p.layer.b * t * u[1]]
+    loss_seed!(out, u, p, t, i) = fill!(out, 0)
+    solver = Rodas5()
+    alg = InterpolatingAdjoint(; autojacvec = EnzymeVJP())
+    for P in (Float32, Float64)
+        @testset "$P parameters" begin
+            p = ComponentArray(layer = (a = P(0.5), b = P(0.25)))
+            t = P(0.25)
+            y, λ = [2.0], [1.5]
+            sol = solve(ODEProblem(f, y, (t, t + one(t)), p), solver)
+            adj = ODEAdjointProblem(sol, alg, solver, sol.t, loss_seed!)
+            S = adj.f.f
+            axes = getaxes(p)
+            makep(z) = ComponentArray(z, axes)
+            function vjp(y, λ, q, t)
+                T = promote_type(eltype(y), eltype(λ), eltype(q), typeof(t))
+                dp = zeros(T, length(q))
+                _, du, _ = SciMLSensitivity.vecjacobian(y, λ, q, t, S; dgrad = dp)
+                return vcat(du, dp)
+            end
+            function reference(y, λ, q, t)
+                u, s = only(y), only(λ)
+                a, b = q.layer.a, q.layer.b
+                return [s * (-2 * a^2 * u + b * t), -2 * s * a * u^2, s * t * u]
+            end
+            @test vjp(y, λ, p, t) == reference(y, λ, p, t)
+            inputs = [only(y), only(λ), t]
+            @test ForwardDiff.jacobian(z -> vjp(z[1:1], z[2:2], p, z[3]), inputs) ==
+                ForwardDiff.jacobian(z -> reference(z[1:1], z[2:2], p, z[3]), inputs)
+            @test ForwardDiff.jacobian(z -> vjp(y, λ, makep(z), t), getdata(p)) ==
+                ForwardDiff.jacobian(z -> reference(y, λ, makep(z), t), getdata(p))
+            z = ForwardDiff.Dual{:vjp}.(getdata(p), [one(P), zero(P)])
+            q = makep(z)
+            s = [ForwardDiff.Dual{:vjp}(1.5, 1.0)]
+            td = ForwardDiff.Dual{:vjp}(t, one(P))
+            actual = vjp(y, s, q, td)
+            expected = reference(y, s, q, td)
+            @test ForwardDiff.value.(actual) == ForwardDiff.value.(expected)
+            @test map(d -> ForwardDiff.partials(d, 1), actual) ==
+                map(d -> ForwardDiff.partials(d, 1), expected)
+            function callback(q)
+                T = promote_type(eltype(y), eltype(q))
+                out = zeros(T, 3)
+                adj.f(out, T[only(λ), 0, 0], q, t)
+                return out
+            end
+            actual = callback(q)
+            expected = -reference(y, λ, q, t)
+            @test ForwardDiff.value.(actual) == ForwardDiff.value.(expected)
+            @test map(d -> ForwardDiff.partials(d, 1), actual) ==
+                map(d -> ForwardDiff.partials(d, 1), expected)
+
+            wrongtag = [ForwardDiff.Dual{:other}(2.0, 1.0)]
+            wrongwidth = [ForwardDiff.Dual{:vjp}(2.0, 1.0, 0.0)]
+            nested = makep(ForwardDiff.Dual{:outer}.(z, one.(z)))
+            @test_throws ArgumentError SciMLSensitivity.vecjacobian(wrongtag, λ, q, t, S)
+            @test_throws ArgumentError SciMLSensitivity.vecjacobian(wrongwidth, λ, q, t, S)
+            @test_throws ArgumentError SciMLSensitivity.vecjacobian(y, λ, nested, t, S)
+
+            # Parameter-only input directions retain the native Float64 state cotangent.
+            qsmall = makep([ForwardDiff.Dual{:vjp}(P(0.5), one(P)), ForwardDiff.Dual{:vjp}(zero(P), zero(P))])
+            tiny = [1.0000000001]
+            _, du, _ = SciMLSensitivity.vecjacobian(tiny, [1.0], qsmall, t, S)
+            @test ForwardDiff.value(only(du)) == -0.5 * only(tiny)
+            @test ForwardDiff.partials(only(du), 1) == -2 * only(tiny)
+
+            dual_seed = [ForwardDiff.Dual{:vjp}(one(P), one(P))]
+            _, du, _ = SciMLSensitivity.vecjacobian(tiny, dual_seed, qsmall, t, S)
+            @test ForwardDiff.value(only(du)) == -0.5 * only(tiny)
+            @test ForwardDiff.partials(only(du), 1) ≈ -2.5 * only(tiny) rtol = 1.0e-14
+        end
+    end
+end
+
+@testset "Enzyme reverse of a ForwardDiff direction through an out-of-place solve" begin
+    function terminal_readout(u0, p)
+        f(u, p, t) = p[1] .* u
+        prob = ODEProblem(f, u0, (0.0, 1.0), p)
+        sensealg = InterpolatingAdjoint(; autojacvec = EnzymeVJP())
+        sol = solve(prob, ROCK4(); saveat = [1.0], sensealg, reltol = 1.0e-9, abstol = 1.0e-11)
+        return only(sol[end])
+    end
+    function parameter_direction(z)
+        return ForwardDiff.derivative(0.0) do direction
+            terminal_readout([z[1]], [z[2] + direction])
+        end
+    end
+    mode = Enzyme.set_runtime_activity(Enzyme.Reverse)
+    z = [2.0, 0.25]
+    # The parameter derivative of the terminal state is u0 * exp(p).
+    @test only(Enzyme.gradient(mode, parameter_direction, z)) ≈ exp(z[2]) .* [1.0, z[1]] rtol = 1.0e-6
+end
+
+@testset "EnzymeVJP preserves RHS dispatch with dual parameters" begin
+    time_dispatch(u, p, t::Float64) = [t * u[1]]
+    time_dispatch(u, p, t::Real) = [2t * u[1]]
+    typed_time(u, p, t::Float64) = [t * u[1]]
+    typed_state(u::Vector{Float64}, p, t) = [t * u[1]]
+    constant_rhs(u, p, t) = [2.0]
+    loss_seed!(out, u, p, t, i) = fill!(out, 0)
+    solver = ROCK4()
+    alg = InterpolatingAdjoint(; autojacvec = EnzymeVJP())
+    p = [0.25]
+    q = [ForwardDiff.Dual{:dispatch}(only(p), 1.0)]
+    for (f, state_vjp) in ((time_dispatch, -0.5), (typed_time, -0.5), (typed_state, -0.5), (constant_rhs, 0.0))
+        @testset "$(nameof(f))" begin
+            sol = solve(ODEProblem(f, [2.0], (0.0, 1.0), p), solver)
+            adj = ODEAdjointProblem(sol, alg, solver, sol.t, loss_seed!)
+            out = zeros(eltype(q), 2)
+            adj.f(out, [1.0, 0.0], q, 0.5)
+            @test ForwardDiff.value.(out) == [state_vjp, 0.0]
+            @test map(x -> ForwardDiff.partials(x, 1), out) == [0.0, 0.0]
+        end
     end
 end
