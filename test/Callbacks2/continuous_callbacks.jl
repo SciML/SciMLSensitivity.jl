@@ -257,7 +257,7 @@ println("Continuous Callbacks")
                 )
             end
             cb = ContinuousCallback(condition, affect!, save_positions = (true, true))
-            test_continuous_callback(cb, g, dg!; only_backsolve = true)
+            test_continuous_callback(cb, g, dg!)
         end
     end
     @testset "MSE loss function bouncing-ball like" begin
@@ -279,7 +279,7 @@ println("Continuous Callbacks")
                 terminate!(integrator)
             end
             cb = ContinuousCallback(condition, affect!, save_positions = (true, true))
-            test_continuous_callback(cb, g, dg!; only_backsolve = true)
+            test_continuous_callback(cb, g, dg!)
         end
     end
     @testset "MSE loss function free particle" begin
