@@ -1080,6 +1080,56 @@ end
 
 @inline _enzyme_derivs(result) = result isa NamedTuple ? result.derivs : result
 
+_enzyme_mixed_dual_buffers!(args...) = false
+
+function _enzyme_mixed_dual_buffers!(
+        dλ::AbstractVector{D}, y::Vector{D}, λ::AbstractVector{L}, p::Vector{V}, t::D,
+        S, rhs::_EnzymeInplaceRHS, mode,
+        dgrad::AbstractVector{D}, ::Nothing, ::Nothing
+    ) where {Tag, V <: Union{Float32, Float64}, D <: ForwardDiff.Dual{Tag, V, 1}, L <: Union{V, D}}
+    S isa ODEInterpolatingAdjointSensitivityFunction || return false
+    u = S.y
+    S.prob isa ODEProblem && u isa Vector{V} && axes(dλ) == axes(λ) == axes(y) == axes(u) &&
+        axes(dgrad) == axes(p) && Base.issingletontype(typeof(rhs.f)) || return false
+    state_cache, dp, output_cache, seed_cache, input_cache = S.diffcache.paramjac_config
+    state_cache isa LazyBufferCache && dp isa Vector{V} && dp !== p && axes(dp) == axes(p) ||
+        return false
+
+    # Dual scratch holds the Enzyme inputs and shadows. Save the value VJP in
+    # real scratch until both passes have consumed the original seed.
+    input = get_tmp(input_cache, y)
+    output = get_tmp(output_cache, y)
+    dx = get_tmp(state_cache, y)
+    seed = get_tmp(seed_cache, y)
+    dx0 = get_tmp(state_cache, u)
+    dp0 = get_tmp(output_cache, p)
+    f = Enzyme.Const(SciMLBase.Void(rhs.f))
+    fill!(dx, zero(D))
+    fill!(dp, zero(V))
+    copyto!(input, y)
+    seed .= D.(ForwardDiff.value.(λ))
+    Enzyme.autodiff(
+        mode, f, Enzyme.Const, Enzyme.Duplicated(output, seed),
+        Enzyme.Duplicated(input, dx), Enzyme.Duplicated(p, dp), Enzyme.Const(t)
+    )
+    dx0 .= ForwardDiff.value.(dx)
+    copyto!(dp0, dp)
+
+    # The partial of the scalar pairing weights the RHS value by the seed
+    # partial, and the RHS partial by the seed value.
+    fill!(dx, zero(D))
+    fill!(dp, zero(V))
+    copyto!(input, y)
+    seed .= ForwardDiff.Dual{Tag}.(ForwardDiff.partials.(λ, 1), ForwardDiff.value.(λ))
+    Enzyme.autodiff(
+        mode, f, Enzyme.Const, Enzyme.Duplicated(output, seed),
+        Enzyme.Duplicated(input, dx), Enzyme.Duplicated(p, dp), Enzyme.Const(t)
+    )
+    dλ .= ForwardDiff.Dual{Tag}.(dx0, ForwardDiff.value.(dx))
+    dgrad .= ForwardDiff.Dual{Tag}.(dp0, dp)
+    return true
+end
+
 function _enzyme_mixed_dual_vecjacobian!(
         dλ, y, λ, p, t, S, isautojacvec::EnzymeVJP, dgrad, dy, W
     )
@@ -1096,6 +1146,9 @@ function _enzyme_mixed_dual_vecjacobian!(
         f, Enzyme.Const(f)
     end
     enzyme_mode = isautojacvec.mode
+    if _enzyme_mixed_dual_buffers!(dλ, y, λ, p, t, S, f_oop, enzyme_mode, dgrad, dy, W)
+        return dλ
+    end
     dual_p = p isa AbstractArray{<:ForwardDiff.Dual}
     # The dual-parameter path must preserve the RHS dispatch of plain inputs.
     y0, yp = _enzyme_dual_components(y, Val(N), dual_p)
