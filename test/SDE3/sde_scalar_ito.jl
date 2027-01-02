@@ -1,6 +1,7 @@
 using Test, LinearAlgebra
 using SciMLSensitivity, StochasticDiffEq
 using Random
+using SciMLBase
 using DiffEqNoiseProcess
 using ForwardDiff
 using ReverseDiff
@@ -216,3 +217,30 @@ adj_solIto = solve(adj_probIto, EM(); dt)
 # pl = plot(pl1,pl2,pl3,pl4)
 #
 # savefig(pl, "plot.png")
+
+@testset "failed reverse SDE solve" begin
+    driftfail(u, p, t) = p[1] .* u
+    diffusionfail(u, p, t) = p[2] .* u
+
+    probfail = SDEProblem(driftfail, diffusionfail, [1.0], (0.0, 0.1), [0.2, 0.1])
+    algfail = EulerHeun()
+    solfail = solve(
+        probfail, algfail; dt = 0.01, seed = UInt64(1729),
+        save_noise = true, dense = true
+    )
+    @test SciMLBase.successful_retcode(solfail)
+
+    du0, dp = adjoint_sensitivities(
+        solfail, algfail; t = [last(solfail.t)], dgdu_discrete = dg!,
+        dt = 0.01, adaptive = false,
+        sensealg = InterpolatingAdjoint(autojacvec = ReverseDiffVJP())
+    )
+    @test all(isfinite, du0)
+
+    @test_throws "Stochastic adjoint solve failed with return code MaxIters." adjoint_sensitivities(
+        solfail, algfail; t = [last(solfail.t)], dgdu_discrete = dg!,
+        dt = 0.01, adaptive = false,
+        sensealg = InterpolatingAdjoint(autojacvec = ReverseDiffVJP()),
+        maxiters = 1
+    )
+end
