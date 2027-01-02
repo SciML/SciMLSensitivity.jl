@@ -1,5 +1,6 @@
 using StochasticDiffEq
 using SciMLSensitivity
+using SciMLBase
 using DiffEqNoiseProcess
 using LinearAlgebra, Statistics, Random
 using Zygote, ReverseDiff, ForwardDiff
@@ -722,4 +723,25 @@ end
     @test soli.W.save_everystep == W_save_everystep_before
     @test length(soli.W.t) == W_len_before
     @test soli.W.W[end] == W_last_before
+end
+
+@testset "failed reverse RODE solve" begin
+    function ffail(du, u, p, t, W)
+        du[1] = p[1] * u[1] * sin(W[1] - W[2])
+        du[2] = p[2] * u[2] * cos(W[1] + W[2])
+        return nothing
+    end
+
+    dtf = 1.0e-3
+    tf = 0.0:0.1:0.5
+    prob = RODEProblem(ffail, [1.0; 1.0], (0.0, 0.5), [2.0, -2.0])
+    sol = solve(prob, RandomEM(); dt = dtf, save_noise = true, dense = true)
+    @test SciMLBase.successful_retcode(sol)
+
+    @test_throws "Stochastic adjoint solve failed with return code MaxIters." adjoint_sensitivities(
+        sol, RandomEM(); t = Array(tf), dgdu_discrete = dg!,
+        dt = dtf, adaptive = false,
+        sensealg = InterpolatingAdjoint(autojacvec = ReverseDiffVJP()),
+        maxiters = 1
+    )
 end
