@@ -657,6 +657,7 @@ end
         nseg = 50 # number of segments on time interval
         nstep = 2001 # number of steps on each segment
 
+        Random.seed!(1234)
         nilss_prob = NILSSProblem(prob_attractor, NILSS(nseg, nstep; g))
         res = shadow_forward(nilss_prob, Tsit5())
 
