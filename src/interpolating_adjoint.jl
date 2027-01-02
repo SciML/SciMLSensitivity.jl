@@ -396,7 +396,7 @@ end
     len = numstates + numparams
 
     λ = p === nothing || p === SciMLBase.NullParameters() ? similar(u0) :
-        one(eltype(u0)) .* similar(tunables, len)
+        _augmented_state(u0, tunables, len)
     λ .= false
 
     sense = ODEInterpolatingAdjointSensitivityFunction(
