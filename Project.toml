@@ -139,8 +139,11 @@ Sundials = "6.4.0"
 SymbolicIndexingInterface = "0.3.48"
 Test = "1.10"
 Tracker = "0.2.38"
-# Zygote 0.7.17-0.7.20 regress gradients through SArray constructors and Pullback serialization (FluxML/Zygote.jl#1755)
-Zygote = "0.7.11 - 0.7.16, 0.7.21"
+# Zygote 0.7.17-0.7.20 regress gradients through SArray constructors and Pullback serialization (FluxML/Zygote.jl#1755).
+# Zygote 0.7.23 and later (through at least 0.7.25) fail to send pullbacks back from the workers of a
+# Distributed `pmap` on Julia 1.10 (`UndefRefError` in `deserialize`), which breaks differentiating
+# `EnsembleDistributed` solves.
+Zygote = "0.7.11 - 0.7.16, 0.7.21 - 0.7.22"
 Symbolics = "7.39.2"
 julia = "1.10"
 
