@@ -587,11 +587,11 @@ function _adjoint_sensitivities(
     du0 = state_values(adj_sol)[end][1:length(state_values(prob))]
 
     if eltype(mtkp) <: real(eltype(state_values(adj_sol)[end]))
-        dp = real.(state_values(adj_sol)[end][(1:l) .+ length(state_values(prob))])'
+        dp = _like_parameters(tunables, real.(state_values(adj_sol)[end][(1:l) .+ length(state_values(prob))]))'
     elseif mtkp === nothing || mtkp === SciMLBase.NullParameters()
         dp = nothing
     else
-        dp = state_values(adj_sol)[end][(1:l) .+ length(state_values(prob))]'
+        dp = _like_parameters(tunables, state_values(adj_sol)[end][(1:l) .+ length(state_values(prob))])'
     end
 
     if rcb !== nothing && !isempty(rcb.Δλas)
@@ -763,3 +763,11 @@ function second_order_sensitivity_product(
     )
     return _second_order_sensitivity_product(loss, v, prob, alg, sensealg, args...; kwargs...)
 end
+
+# The augmented state lives where the state is, and the final gradient where the parameters are
+_augmented_state(u0, tunables, len) = one(eltype(u0)) .* similar(tunables, len)
+function _augmented_state(u0::GPUArraysCore.AbstractGPUArray, tunables, len)
+    return similar(u0, promote_type(eltype(u0), eltype(tunables)), len)
+end
+_like_parameters(tunables, grad) = grad
+_like_parameters(tunables, grad::GPUArraysCore.AbstractGPUArray) = copyto!(similar(tunables, eltype(grad), length(grad)), grad)

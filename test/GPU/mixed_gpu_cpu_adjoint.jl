@@ -21,16 +21,16 @@ x1 = CuArray(rand(Float32, 2))
 
 prob = ODEProblem(func, x0, (0.0f0, 1.0f0))
 
-function evolve(p)
+function evolve(p, sensealg)
     return solve(
         prob, Tsit5(); p, save_start = false,
         save_everystep = false, abstol = 1.0e-4, reltol = 1.0e-4,
-        sensealg = QuadratureAdjoint(autojacvec = ZygoteVJP())
+        sensealg
     ).u[1]
 end
 
-function cost(p)
-    x = evolve(p)
+function cost(p, sensealg = QuadratureAdjoint(autojacvec = ZygoteVJP()))
+    x = evolve(p, sensealg)
     c = sum(abs, x - x1)
     #println(c)
     return c
@@ -38,6 +38,11 @@ end
 
 grad = Zygote.gradient(cost, p)[1]
 @test !iszero(grad)
+
+@testset "$alg" for alg in (InterpolatingAdjoint, BacksolveAdjoint)
+    gradient(alg) = Zygote.gradient(p -> cost(p, alg(autojacvec = ZygoteVJP())), p)[1]
+    @test gradient(alg) ≈ gradient(GaussAdjoint) rtol = 1.0e-3
+end
 
 ###
 # https://github.com/SciML/SciMLSensitivity.jl/issues/632
